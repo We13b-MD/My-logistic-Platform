@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import homePageGif from "@/assets/homePagegif.gif";
 
 import { LogistelLogo } from "@/components/LogistelLogo";
@@ -11,6 +12,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 export function LandingPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { actualTheme } = useTheme();
+  const isDark = actualTheme === "dark";
   const telegramUrl = import.meta.env.VITE_TELEGRAM_COMMUNITY_URL || "https://t.me/logistel_community";
 
   // Set page title
@@ -21,17 +24,40 @@ export function LandingPage() {
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900 dark:bg-[#080d1a] dark:text-slate-100 font-sans relative overflow-x-hidden selection:bg-teal-500 selection:text-slate-950 transition-colors duration-200">
 
-      {/* ─── Dynamic Visual Canvas ─── */}
-      <div className="absolute top-0 left-0 w-full h-[640px] z-0 overflow-hidden pointer-events-none opacity-40">
-        {/* Real Dynamic Logistics Grid Animated Canvas (GIF) */}
-        <img
-          src={homePageGif}
-          alt="Logistel Hero Background"
-          className="w-full h-full object-cover object-center filter saturate-[1.2] brightness-90 dark:brightness-75 contrast-125"
-        />
-        {/* Crisp gradient overlay that fades into theme below */}
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-50/60 via-slate-50/80 to-slate-50 dark:from-[#080d1a]/30 dark:via-[#080d1a]/40 dark:to-[#080d1a]"></div>
-      </div>
+      {/* ─── Dynamic Visual Canvas (Theme-Aware) ─── */}
+      {isDark ? (
+        <div className="absolute top-0 left-0 w-full h-[640px] z-0 overflow-hidden pointer-events-none opacity-40">
+          {/* Dark Mode: Real Dynamic Logistics Grid Animated Canvas (GIF) */}
+          <img
+            src={homePageGif}
+            alt="Logistel Hero Background"
+            className="w-full h-full object-cover object-center filter saturate-[1.2] brightness-75 contrast-125"
+          />
+          {/* Crisp gradient overlay that fades into dark theme below */}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#080d1a]/30 via-[#080d1a]/40 to-[#080d1a]"></div>
+        </div>
+      ) : (
+        <div className="absolute top-0 left-0 w-full h-[640px] z-0 overflow-hidden pointer-events-none">
+          {/* Light Mode: Crisp architectural logistics grid + subtle teal/sky radial glow (no muddy dark GIF) */}
+          <div
+            className="absolute inset-0 opacity-70"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(15, 118, 110, 0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 118, 110, 0.08) 1px, transparent 1px)",
+              backgroundSize: "48px 48px",
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage:
+                "radial-gradient(circle at 50% 18%, rgba(20, 184, 166, 0.14) 0%, rgba(14, 165, 233, 0.07) 35%, rgba(248, 250, 252, 0) 70%)",
+            }}
+          />
+          {/* Smooth fade into bg-slate-50 below */}
+          <div className="absolute inset-0 bg-gradient-to-b from-slate-50/10 via-slate-50/45 to-slate-50"></div>
+        </div>
+      )}
 
       {/* Ambient Radial Color Blobs */}
       <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-teal-500/15 dark:bg-teal-500/20 rounded-full blur-[120px] -z-10 pointer-events-none mix-blend-multiply dark:mix-blend-screen"></div>
