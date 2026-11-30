@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -7,6 +8,7 @@ import v1Router from "./src/api/v1/router";
 import { publicApiRouter } from "./src/api/v1/modules/developer/public.routes";
 import { errorHandler } from './src/api/v1/middlewares/error.middleware';
 import { initTrackingSocket } from './src/api/v1/modules/tracking/tracking.socket';
+import './src/api/v1/modules/deliveries/delivery.worker';
 
 import path from 'path';
 
@@ -16,11 +18,20 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Enable CORS for all frontend origins (local dev & production Render)
+// Trust first reverse proxy hop (Caddy / Render / Nginx) so req.ip reflects real client IPs for rate limiting
+app.set('trust proxy', 1);
+
+// Standard HTTP security headers (allow cross-origin loading of uploaded POD images)
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
+
+// Enable CORS for frontend origins.
+// Deliberately omit X-API-Key so browsers cannot send merchant secret keys from client-side JS.
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
 app.use(express.json({ limit: '10mb' }));
@@ -69,11 +80,9 @@ if (renderUrl) {
   console.log(`[Heartbeat] Self-ping keep-alive enabled for Render URL: ${renderUrl}`);
   setInterval(() => {
     const pingEndpoint = `${renderUrl.replace(/\/$/, '')}/api/v1/tracking/public/ping`;
-    http.get(pingEndpoint, (res) => {
-      console.log(`[Heartbeat] Container keep-alive ping status: ${res.statusCode}`);
-    }).on('error', (err) => {
-      console.warn(`[Heartbeat] Keep-alive ping failed: ${err.message}`);
-    });
+    fetch(pingEndpoint)
+      .then((res) => console.log(`[Heartbeat] Container keep-alive ping status: ${res.status}`))
+      .catch((err) => console.warn(`[Heartbeat] Keep-alive ping failed: ${err?.message || err}`));
   }, 10 * 60 * 1000); // 10 minutes interval
 }
 

@@ -27,10 +27,10 @@ export class DeliveryController {
 
     async getById(req: Request, res: Response) {
         try {
-            const tenantId = (req as any).user.tenantId;
+            const tenantId = req.user!.tenantId;
             const deliveryId = req.params.id as string;
 
-            const delivery = await deliveryService.getById(deliveryId, tenantId);
+            const delivery = await deliveryService.getById(deliveryId, tenantId, req.user);
             return res.status(200).json({
                 status: 'success',
                 data: delivery
@@ -45,7 +45,7 @@ export class DeliveryController {
 
     async updateStatus(req: Request, res: Response) {
         try {
-            const tenantId = (req as any).user.tenantId;
+            const tenantId = req.user!.tenantId;
             const deliveryId = req.params.id as string;
 
             const {
@@ -60,14 +60,15 @@ export class DeliveryController {
                 actualDropoffLatitude,
                 actualDropoffLongitude,
                 proofOfDeliveryPhotoUrl,
-                signaturePhotoUrl
+                signaturePhotoUrl,
+                req.user
             );
             return res.status(200).json({
                 status: 'success',
                 data: updatedDelivery
             })
         } catch (err: any) {
-            return res.status(400).json({
+            return res.status(err.message.includes('Access Denied') || err.message.includes('Forbidden') ? 403 : 400).json({
                 status: 'error',
                 message: err.message
             })

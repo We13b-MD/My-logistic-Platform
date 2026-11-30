@@ -1,10 +1,13 @@
 import { prisma } from "../../../../config/prisma"
 import { CreateDeliveryDTO, IDriverAssignmentStrategy } from './delivery.types';
-import { DeliveryStatus } from '@prisma/client';
+import { DeliveryStatus, VehicleType } from '@prisma/client';
 import crypto from 'crypto';
 import { deliveryQueue } from './delivery.queue';
 import { sendOtpEmail } from "../../../../utils/email.util";
 import { notifyDeliveryStatusChange } from "../developer/webhook.service";
+import { PricingService } from "../pricing/pricing.service";
+
+const pricingService = new PricingService();
 
 export class NearestDriverStrategy implements IDriverAssignmentStrategy {
     async findAndAssignDriver(
@@ -38,9 +41,11 @@ export class NearestDriverStrategy implements IDriverAssignmentStrategy {
                   )
                 ORDER BY (
                     6371 * acos(
-                        cos(radians(${pickupLat})) * cos(radians(dp."lastLatitude")) *
-                        cos(radians(dp."lastLongitude") - radians(${pickupLng})) +
-                        sin(radians(${pickupLat})) * sin(radians(dp."lastLatitude"))
+                        LEAST(1.0, GREATEST(-1.0,
+                            cos(radians(${pickupLat})) * cos(radians(dp."lastLatitude")) *
+                            cos(radians(dp."lastLongitude") - radians(${pickupLng})) +
+                            sin(radians(${pickupLat})) * sin(radians(dp."lastLatitude"))
+                        ))
                     )
                 ) ASC
                 LIMIT 1
@@ -80,17 +85,53 @@ export class DeliveryService {
         this.matchingStrategy = matchingStrategy;
     }
 
-    async create(senderId: string, tenantId: string, data: CreateDeliveryDTO) {
+    async create(senderId: string, tenantId: string, data: CreateDeliveryDTO & { expectedDeliveryTime?: string; vehicleType?: VehicleType }) {
         const deliveryOtp = crypto.randomInt(100000, 999999).toString();
+        const cleanRecipientEmail = data.recipientEmail?.trim() || null;
 
+        // Calculate distance and fare server-side so callers cannot tamper with prices
+        let distanceKm: number | null = null;
+        let estimatedPrice: number | null = null;
+        try {
+            const quote = await pricingService.calculateDeliveryPrice({
+                tenantId,
+                pickupLatitude: data.pickupLatitude,
+                pickupLongitude: data.pickupLongitude,
+                dropoffLatitude: data.dropoffLatitude,
+                dropoffLongitude: data.dropoffLongitude,
+                vehicleType: (data.vehicleType as VehicleType) || VehicleType.BIKE,
+            });
+            distanceKm = quote.distanceKm;
+            estimatedPrice = quote.totalAmount;
+        } catch (err: any) {
+            console.warn("[Delivery] Server-side quote calculation skipped:", err?.message || err);
+        }
+
+        // Explicit field mapping — never spread raw req.body into Prisma (prevents mass assignment)
         const delivery = await prisma.delivery.create({
             data: {
-                ...data, senderId, tenantId, deliveryOtp, status: DeliveryStatus.PENDING
+                tenantId,
+                senderId,
+                status: DeliveryStatus.PENDING,
+                pickupAddress: data.pickupAddress,
+                pickupLatitude: data.pickupLatitude,
+                pickupLongitude: data.pickupLongitude,
+                senderPhone: data.senderPhone,
+                dropoffAddress: data.dropoffAddress,
+                dropoffLatitude: data.dropoffLatitude,
+                dropoffLongitude: data.dropoffLongitude,
+                recipientName: data.recipientName,
+                recipientPhone: data.recipientPhone,
+                recipientEmail: cleanRecipientEmail,
+                expectedDeliveryTime: data.expectedDeliveryTime ? new Date(data.expectedDeliveryTime) : null,
+                deliveryOtp,
+                distanceKm,
+                estimatedPrice,
             }
         });
 
         // Real-life OTP Email Dispatch: send OTP email to recipient or sender
-        let targetEmail = (data as any).recipientEmail;
+        let targetEmail = cleanRecipientEmail;
         if (!targetEmail) {
             const senderUser = await prisma.user.findUnique({ where: { id: senderId }, select: { email: true } });
             if (senderUser?.email) {
@@ -118,7 +159,7 @@ export class DeliveryService {
         return delivery;
     }
 
-    async getById(deliveryId: string, tenantId: string) {
+    async getById(deliveryId: string, tenantId: string, actor?: { id: string; role: string; email?: string }) {
         const delivery = await prisma.delivery.findUnique({
             where: { id: deliveryId },
             include: {
@@ -133,6 +174,29 @@ export class DeliveryService {
         // Guard 2: tenant isolation — a company cannot see another company's deliveries
         if (delivery.tenantId !== tenantId) throw new Error("Access Denied: Tenant Isolation Breach");
 
+        // Guard 3: role-level ownership inside the same tenant
+        if (actor?.role === "CUSTOMER") {
+            const isSender = delivery.senderId === actor.id;
+            const isRecipient = Boolean(
+                actor.email &&
+                delivery.recipientEmail &&
+                delivery.recipientEmail.toLowerCase() === actor.email.toLowerCase()
+            );
+            if (!isSender && !isRecipient) {
+                throw new Error("Access Denied: You can only view your own deliveries");
+            }
+        } else if (actor?.role === "DRIVER") {
+            const driverProfile = await prisma.driverProfile.findUnique({
+                where: { userId: actor.id },
+                select: { id: true },
+            });
+            const isAssigned = driverProfile && delivery.driverId === driverProfile.id;
+            const isOpenPending = delivery.status === DeliveryStatus.PENDING && delivery.driverId === null;
+            if (!isAssigned && !isOpenPending) {
+                throw new Error("Access Denied: This delivery is not assigned to you");
+            }
+        }
+
         return delivery;
     }
 
@@ -145,7 +209,21 @@ export class DeliveryService {
         actualDropoffLongitude?: number,
         proofOfDeliveryPhotoUrl?: string,
         signaturePhotoUrl?: string,
+        actor?: { id: string; role: string },
     ) {
+        // If caller is a DRIVER, resolve their driverProfile once before the transaction
+        let actorDriverProfileId: string | null = null;
+        if (actor?.role === "DRIVER") {
+            const profile = await prisma.driverProfile.findUnique({
+                where: { userId: actor.id },
+                select: { id: true },
+            });
+            if (!profile) {
+                throw new Error("Forbidden: Driver profile not found");
+            }
+            actorDriverProfileId = profile.id;
+        }
+
         // Wrap in a transaction with a conditional update to prevent TOCTOU race conditions.
         // If two requests arrive simultaneously, only one will succeed — the other gets count=0.
         const result = await prisma.$transaction(async (tx) => {
@@ -156,6 +234,15 @@ export class DeliveryService {
 
             if (!delivery) throw new Error('Delivery not found');
             if (delivery.tenantId !== tenantId) throw new Error('Access Denied: Tenant Isolation Breach');
+
+            if (actor?.role === "DRIVER") {
+                if (delivery.driverId !== actorDriverProfileId) {
+                    throw new Error("Forbidden: You can only update deliveries assigned to you");
+                }
+                if (newStatus === DeliveryStatus.CANCELLED) {
+                    throw new Error("Forbidden: Only dispatchers or admins can cancel a delivery");
+                }
+            }
 
             if (newStatus === DeliveryStatus.PICKED_UP) {
                 if (delivery.status !== DeliveryStatus.ASSIGNED) {
@@ -169,11 +256,12 @@ export class DeliveryService {
                 }
                 if (!providedOtp) throw new Error('otp is required to complete a delivery');
 
-                // Constant-time comparison to prevent timing attacks
-                const otpMatches = crypto.timingSafeEqual(
-                    Buffer.from(delivery.deliveryOtp),
-                    Buffer.from(providedOtp)
-                );
+                // Constant-time comparison with explicit byte-length guard so timingSafeEqual never throws RangeError
+                const storedBuf = Buffer.from(delivery.deliveryOtp, "utf8");
+                const providedBuf = Buffer.from(providedOtp.trim(), "utf8");
+                const otpMatches =
+                    storedBuf.length === providedBuf.length &&
+                    crypto.timingSafeEqual(storedBuf, providedBuf);
                 if (!otpMatches) {
                     throw new Error('Invalid delivery otp');
                 }
@@ -254,10 +342,15 @@ export class DeliveryService {
         }
 
         if (filters.senderId) {
-            whereClause.OR = [
-                { senderId: filters.senderId },
-                { recipientEmail: filters.customerEmail || "" }
-            ];
+            const cleanEmail = filters.customerEmail?.trim();
+            if (cleanEmail) {
+                whereClause.OR = [
+                    { senderId: filters.senderId },
+                    { recipientEmail: cleanEmail }
+                ];
+            } else {
+                whereClause.senderId = filters.senderId;
+            }
         }
 
         const [deliveries, total] = await Promise.all([
@@ -326,6 +419,10 @@ export class DeliveryService {
 
         if (!driverProfile) {
             throw new Error('Driver profile not found. Please complete profile onboarding.');
+        }
+
+        if (!driverProfile.isVerified) {
+            throw new Error('Your driver account is pending verification by your company administrator.');
         }
 
         const result = await prisma.$transaction(async (tx) => {

@@ -42,8 +42,10 @@ export function initTrackingSocket(io: Server) {
     const user = socket.user!;
     console.log(`[Socket] Connected user: ${user.id} (${user.role}) for tenant ${user.tenantId}`);
 
-    // Join tenant room for data isolation
-    socket.join(`tenant:${user.tenantId}`);
+    // Only tenant admins/dispatchers receive fleet-wide driver GPS broadcasts
+    if (user.role === "TENANT_SUPER_ADMIN" || user.role === "TENANT_SUB_ADMIN") {
+      socket.join(`tenant:${user.tenantId}`);
+    }
 
     // Action A: Clients join delivery room to track a specific order
     socket.on("join_delivery_track", async (deliveryId: string) => {

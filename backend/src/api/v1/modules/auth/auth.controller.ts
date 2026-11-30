@@ -51,18 +51,54 @@ export class AuthController {
     }
   }
 
+  async createStaff(req: Request, res: Response): Promise<void> {
+    try {
+      const tenantId = req.user?.tenantId;
+      if (!tenantId) {
+        res.status(401).json({ status: "error", message: "Unauthorized" });
+        return;
+      }
+
+      const { email, password } = req.body;
+      const { user } = await authService.register({
+        email,
+        password,
+        role: "TENANT_SUB_ADMIN",
+        tenantId,
+      });
+
+      res.status(201).json({
+        status: "success",
+        message: "Dispatcher account created successfully",
+        data: {
+          user: {
+            id: user.id,
+            email: user.email,
+            role: user.role,
+            tenantId: user.tenantId,
+            createdAt: user.createdAt,
+          },
+        },
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        status: "error",
+        message: error.message || "Failed to create dispatcher account",
+      });
+    }
+  }
+
   async googleAuth(req: Request, res: Response): Promise<void> {
     try {
-      const { email, googleId, idToken, name, avatarUrl, requestedRole } = req.body;
-      if (!email && !idToken) {
-        res.status(400).json({ status: "error", message: "Email or ID Token is required for Google OAuth" });
+      const { idToken, accessToken, name, avatarUrl, requestedRole } = req.body;
+      if (!idToken && !accessToken) {
+        res.status(401).json({ status: "error", message: "A verified Google token is required for Google OAuth" });
         return;
       }
 
       const result = await googleAuthService.authenticateWithGoogle({
-        email,
-        googleId,
         idToken,
+        accessToken,
         name,
         avatarUrl,
         requestedRole,
@@ -81,7 +117,7 @@ export class AuthController {
       });
     } catch (error: any) {
       console.error("Google Auth Backend Exception:", error);
-      res.status(400).json({
+      res.status(401).json({
         status: "error",
         message: error.message || "Google authentication failed",
       });
@@ -124,15 +160,15 @@ export class AuthController {
 
   async deleteAccount(req: Request, res: Response): Promise<void> {
     try {
-      const user = (req as any).user;
-      const { reason } = req.body;
+      const user = req.user;
+      const { reason } = req.body || {};
 
-      if (!user || !user.userId) {
+      if (!user || !user.id) {
         res.status(401).json({ status: "error", message: "Unauthorized" });
         return;
       }
 
-      const result = await authService.deleteAccount(user.userId, user.tenantId, reason);
+      const result = await authService.deleteAccount(user.id, user.tenantId, reason);
       res.status(200).json({
         status: "success",
         data: result,

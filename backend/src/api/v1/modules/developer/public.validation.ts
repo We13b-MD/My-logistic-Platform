@@ -16,8 +16,9 @@ const phone = z
   .max(20, "Phone number is too long")
   .regex(/^\+?[0-9\s\-()]+$/, "Phone number contains invalid characters");
 
-const latitude = z.number().finite().min(-90).max(90);
-const longitude = z.number().finite().min(-180).max(180);
+// Nigeria service-zone bounding box (prevents (0,0) Null Island & out-of-country GPS errors)
+const latitude = z.number().finite().min(4.0, "Latitude must be within Nigeria (4.0 to 14.0)").max(14.0, "Latitude must be within Nigeria (4.0 to 14.0)");
+const longitude = z.number().finite().min(2.5, "Longitude must be within Nigeria (2.5 to 15.0)").max(15.0, "Longitude must be within Nigeria (2.5 to 15.0)");
 const vehicleType = z.enum(["BIKE", "CAR", "VAN", "TRUCK"]);
 
 export const createShipmentSchema = z

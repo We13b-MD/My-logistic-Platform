@@ -43,6 +43,7 @@ export function LoginPage() {
 
         if (googleUser?.email) {
           const response = await authApi.googleLogin({
+            accessToken: tokenResponse.access_token,
             email: googleUser.email,
             googleId: googleUser.sub,
             name: googleUser.name,

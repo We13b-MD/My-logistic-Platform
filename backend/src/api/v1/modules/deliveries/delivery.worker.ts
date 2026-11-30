@@ -47,3 +47,7 @@ deliveryWorker.on('failed', (job, err) =>{
     console.error(`[Worker] Job ${job?.id} failed with error:${err.message}`)
 })
 
+deliveryWorker.on('error', (err) => {
+    console.warn(`[Worker] Redis worker error (non-fatal): ${err.message}`);
+});
+

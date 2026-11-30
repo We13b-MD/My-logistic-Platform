@@ -29,6 +29,7 @@ import { notifyDeliveryStatusChange } from "./webhook.service";
 
 const publicApiRouter = Router();
 const pricingService = new PricingService();
+const DAILY_SHIPMENT_LIMIT_PER_KEY = Number(process.env.API_DAILY_SHIPMENT_LIMIT || 500);
 
 const shipmentInclude = {
   driver: { select: { vehicleType: true, lastLatitude: true, lastLongitude: true } },
@@ -110,6 +111,19 @@ publicApiRouter.post("/shipments", async (req, res) => {
       if (existing) {
         return res.status(200).json({ status: "success", duplicate: true, data: toPublicShipment(existing) });
       }
+    }
+
+    // Daily shipment cap per API key — stops runaway loops or compromised keys from flooding dispatchers
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const todayCount = await prisma.delivery.count({
+      where: { apiKeyId: keyId, createdAt: { gte: since24h } },
+    });
+    if (todayCount >= DAILY_SHIPMENT_LIMIT_PER_KEY) {
+      return res.status(429).json({
+        status: "error",
+        code: "DAILY_LIMIT_EXCEEDED",
+        message: `Daily shipment limit (${DAILY_SHIPMENT_LIMIT_PER_KEY}/24h) reached for this API key. Contact your courier to raise the limit.`,
+      });
     }
 
     const quote = await pricingService.calculateDeliveryPrice({

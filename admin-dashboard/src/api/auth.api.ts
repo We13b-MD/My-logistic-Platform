@@ -13,9 +13,11 @@ export const authApi = {
     tenantId: string;
   }) => apiClient.post('/auth/register', data),
 
-  // Google OAuth 2.0 Login
+  // Google OAuth 2.0 Login (sends verified Google token to backend)
   googleLogin: (payload: {
-    email: string;
+    accessToken?: string;
+    idToken?: string;
+    email?: string;
     googleId?: string;
     name?: string;
     avatarUrl?: string;

@@ -1,14 +1,30 @@
 import { Request, Response } from "express";
+import jwt from "jsonwebtoken";
 import { PricingService } from "./pricing.service";
 import { prisma } from "../../../../config/prisma";
 
 const pricingService = new PricingService();
+const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
 
 export class PricingController {
   // Public/authenticated estimation endpoint
   async estimatePrice(req: Request, res: Response) {
     try {
       let tenantId = req.user?.tenantId;
+
+      // Optional auth: decode Bearer token if provided so logged-in users get their own company's rates
+      if (!tenantId && req.headers.authorization?.startsWith("Bearer ")) {
+        try {
+          const decoded = jwt.verify(req.headers.authorization.split(" ")[1], JWT_SECRET) as { tenantId?: string };
+          if (decoded?.tenantId) tenantId = decoded.tenantId;
+        } catch {
+          // Ignore invalid token on public estimation route and fall back below
+        }
+      }
+
+      if (!tenantId && typeof req.body?.tenantId === "string" && req.body.tenantId.trim()) {
+        tenantId = req.body.tenantId.trim();
+      }
 
       if (!tenantId) {
         const firstTenant = await prisma.tenant.findFirst();

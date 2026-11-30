@@ -64,19 +64,21 @@ deliveryRouter.get(
     (req, res) => deliveryController.list(req, res)
 );
 
-// Update delivery status (State machine transitions validated at service level)
+// Update delivery status (Drivers for their assigned deliveries, or Tenant Admins/Dispatchers)
 deliveryRouter.patch(
     '/:id/status',
     authenticate,
+    authorize(['DRIVER', 'TENANT_SUPER_ADMIN', 'TENANT_SUB_ADMIN']),
     generalApiLimiter,
     validateUpdateStatus,
     (req, res) => deliveryController.updateStatus(req, res)
 );
 
-// Upload POD photo & signature base64 strings to Cloudinary / local fallback
+// Upload POD photo & signature base64 strings to R2 / local fallback
 deliveryRouter.post(
     '/upload-pod',
     authenticate,
+    authorize(['DRIVER', 'TENANT_SUPER_ADMIN', 'TENANT_SUB_ADMIN']),
     generalApiLimiter,
     (req, res) => deliveryController.uploadPOD(req, res)
 );

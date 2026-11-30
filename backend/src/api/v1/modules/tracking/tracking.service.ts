@@ -52,16 +52,19 @@ export class TrackingService{
     }
 
     /**
-     * Unauthenticated public tracking query by OTP or Delivery ID.
+     * Unauthenticated public tracking query strictly by Delivery UUID.
+     * SECURITY: Never look up by 6-digit handoff deliveryOtp (prevents OTP enumeration & PII leaks).
      */
     async getPublicTrackingInfo(code: string) {
         const trimmedCode = code.trim();
-        const delivery = await prisma.delivery.findFirst({
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!uuidRegex.test(trimmedCode)) {
+            throw new Error("Invalid tracking ID format");
+        }
+
+        const delivery = await prisma.delivery.findUnique({
             where: {
-                OR: [
-                    { deliveryOtp: trimmedCode },
-                    { id: trimmedCode },
-                ],
+                id: trimmedCode,
             },
             include: {
                 tenant: {
@@ -76,13 +79,13 @@ export class TrackingService{
         });
 
         if (!delivery) {
-            throw new Error("No shipment found matching this tracking code or OTP");
+            throw new Error("No shipment found matching this tracking ID");
         }
 
         return {
             id: delivery.id,
             status: delivery.status,
-            companyName: delivery.tenant?.companyName || "Swift Logistics",
+            companyName: delivery.tenant?.companyName || "Logistel",
             pickupAddress: delivery.pickupAddress,
             pickupLatitude: delivery.pickupLatitude,
             pickupLongitude: delivery.pickupLongitude,

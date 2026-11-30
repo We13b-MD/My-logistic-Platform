@@ -14,20 +14,24 @@ export class GoogleAuthService {
    * Auto-provisions new users atomically with tenant association.
    */
   async authenticateWithGoogle(data: {
-    email: string;
-    googleId?: string;
     idToken?: string;
+    accessToken?: string;
     name?: string;
     avatarUrl?: string;
     requestedRole?: string;
   }) {
-    const { email, googleId, idToken, avatarUrl, name, requestedRole } = data;
+    const { idToken, accessToken, avatarUrl, name } = data;
 
-    let targetEmail = email ? email.toLowerCase().trim() : "";
-    let targetGoogleId = googleId;
+    if (!idToken && !accessToken) {
+      throw new Error("A verified Google token (idToken or accessToken) is required.");
+    }
+
+    let targetEmail = "";
+    let targetGoogleId: string | undefined;
     let targetAvatar = avatarUrl;
+    let targetName = name;
 
-    // Cryptographic Token Verification using Google OAuth2Client
+    // Strict server-side cryptographic / API verification with Google (never trust raw email from client)
     if (idToken) {
       try {
         const ticket = await client.verifyIdToken({
@@ -35,17 +39,45 @@ export class GoogleAuthService {
           audience: GOOGLE_CLIENT_ID,
         });
         const payload = ticket.getPayload();
-        if (payload?.email) {
-          targetEmail = payload.email.toLowerCase().trim();
-          targetGoogleId = payload.sub;
-          targetAvatar = payload.picture || avatarUrl;
+        if (!payload?.email || payload.email_verified === false) {
+          throw new Error("Google account email is missing or unverified.");
         }
+        targetEmail = payload.email.toLowerCase().trim();
+        targetGoogleId = payload.sub;
+        targetAvatar = payload.picture || avatarUrl;
+        targetName = payload.name || name;
       } catch (err: any) {
-        console.warn("Google token verification warning, using direct payload fallback:", err.message);
+        throw new Error(`Invalid or expired Google ID token: ${err?.message || "verification failed"}`);
       }
+    } else if (accessToken) {
+      let userInfoRes: globalThis.Response;
+      try {
+        userInfoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(5000),
+        });
+      } catch {
+        throw new Error("Could not reach Google to verify access token. Please try again.");
+      }
+
+      if (!userInfoRes.ok) {
+        throw new Error("Invalid or expired Google access token.");
+      }
+
+      const payload: any = await userInfoRes.json();
+      if (!payload?.email || payload.email_verified === false) {
+        throw new Error("Google account email is missing or unverified.");
+      }
+      targetEmail = String(payload.email).toLowerCase().trim();
+      targetGoogleId = payload.sub;
+      targetAvatar = payload.picture || avatarUrl;
+      targetName = payload.name || name;
     }
 
     const cleanEmail = targetEmail;
+    if (!cleanEmail) {
+      throw new Error("Failed to verify Google account email.");
+    }
 
     // 1. Fast Sub-Millisecond Indexed Database Lookup
     let user = await prisma.user.findUnique({
@@ -53,7 +85,11 @@ export class GoogleAuthService {
       include: { tenant: true },
     });
 
-    const mockGoogleId = targetGoogleId || `google_${user ? user.id : Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    if (user && (user as any).deletedAt) {
+      throw new Error("This account has been deactivated. Please contact support.");
+    }
+
+    const verifiedGoogleId = targetGoogleId || `google_${user ? user.id : Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
 
     // 2. Case A: Existing User -> Link Google ID & Avatar safely
@@ -63,8 +99,8 @@ export class GoogleAuthService {
           user = await prisma.user.update({
             where: { id: user.id },
             data: {
-              googleId: user.googleId || mockGoogleId,
-              avatarUrl: user.avatarUrl || avatarUrl,
+              googleId: user.googleId || verifiedGoogleId,
+              avatarUrl: user.avatarUrl || targetAvatar,
             },
             include: { tenant: true },
           });
@@ -92,9 +128,9 @@ export class GoogleAuthService {
       needsCompanyRegistration: true,
       googleProfile: {
         email: cleanEmail,
-        name: name || "",
+        name: targetName || "",
         avatarUrl: targetAvatar || "",
-        googleId: mockGoogleId,
+        googleId: verifiedGoogleId,
       },
     };
   }

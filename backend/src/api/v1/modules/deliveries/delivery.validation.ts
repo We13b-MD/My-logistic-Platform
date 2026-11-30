@@ -22,8 +22,9 @@ export const createDeliverySchema =
         recipientName: z.string().min(2, "Recipient name must be at least 2 characters long"),
         recipientPhone: z.string().min(7, "Invalid recipient phone number"),
         recipientEmail: z.string().email("Invalid recipient email address").optional().or(z.literal("")),
-        expectedDeliveryTime: z.string().optional()
-    }).passthrough();
+        expectedDeliveryTime: z.string().optional(),
+        vehicleType: z.enum(["BIKE", "CAR", "VAN", "TRUCK"]).optional(),
+    });
 
 export const updateStatusSchema = z.object({
     status: z.nativeEnum(DeliveryStatus),
@@ -48,6 +49,7 @@ export const validateCreateDelivery = (req: any, res: any, next: any) => {
     if (!result.success) {
         return res.status(400).json({ status: "error", errors: result.error.errors })
     }
+    req.body = result.data;
     next()
 }
 
@@ -58,6 +60,7 @@ export const validateUpdateStatus = (req: any, res: any, next: any) => {
             status: "error", errors: result.error.errors
         })
     }
+    req.body = result.data;
     next();
 }
 

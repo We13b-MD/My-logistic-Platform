@@ -128,7 +128,7 @@ export class DashBoardService {
     const onTimeRangePercentage =
       totalCompletedCount > 0
         ? Math.round((onTimeCompletedCount / totalCompletedCount) * 100)
-        : 95;
+        : 0;
 
     const alerts: IDashboardMetrics["alerts"] = [];
 
@@ -156,12 +156,6 @@ export class DashBoardService {
       });
     });
 
-    alerts.push({
-      type: "LOW_FUEL",
-      message: `Delivery Bike LAGOS-BIKE-04 is low on fuel (12% level). Refuel route recommended.`,
-      severity: "MEDIUM",
-    });
-
     return {
       operationsOverview: {
         activeDeliveries: activeCount,
@@ -171,7 +165,7 @@ export class DashBoardService {
       },
       onTimeRate: {
         percentage: onTimeRangePercentage,
-        trend: "+1.8% vs last week",
+        trend: totalCompletedCount > 0 ? `${onTimeCompletedCount}/${totalCompletedCount} on time` : "No completed deliveries yet",
       },
       fleetStatus: {
         inUse: vehiclesInUseCount,

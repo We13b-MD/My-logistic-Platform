@@ -4,6 +4,13 @@ import crypto from "crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { s3Client, isR2Configured, bucketName, publicDomain } from "../config/r2";
 
+const ALLOWED_IMAGE_MIMES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/webp": "webp",
+};
+
 /**
  * Uploads a base64 image (data URL or raw base64) to Cloudflare R2 object storage or falls back to local disk.
  * @param base64Data Base64 encoded image string (e.g., 'data:image/png;base64,...')
@@ -19,14 +26,19 @@ export async function uploadToCloudStorage(
   }
 
   // Extract MIME type, extension, and buffer from base64 string
-  const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+  const matches = base64Data.match(/^data:([A-Za-z0-9.+\/-]+);base64,(.+)$/);
   let imageBuffer: Buffer;
   let mimeType = "image/png";
   let fileExt = "png";
 
   if (matches && matches.length === 3) {
-    mimeType = matches[1];
-    fileExt = mimeType.split("/")[1] || "png";
+    const rawMime = matches[1].toLowerCase();
+    const mappedExt = ALLOWED_IMAGE_MIMES[rawMime];
+    if (!mappedExt) {
+      throw new Error("Unsupported file type. Only PNG, JPEG, and WEBP images are allowed.");
+    }
+    mimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+    fileExt = mappedExt;
     imageBuffer = Buffer.from(matches[2], "base64");
   } else {
     imageBuffer = Buffer.from(base64Data, "base64");
@@ -69,6 +81,9 @@ export async function uploadToCloudStorage(
   const filePath = path.join(uploadsDir, fileName);
   await fs.promises.writeFile(filePath, imageBuffer);
 
-  const serverPort = process.env.PORT || 3000;
-  return `http://localhost:${serverPort}/uploads/pod/${subFolder}/${fileName}`;
+  const publicApiBase = (process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+  if (publicApiBase) {
+    return `${publicApiBase}/uploads/pod/${subFolder}/${fileName}`;
+  }
+  return `/uploads/pod/${subFolder}/${fileName}`;
 }
