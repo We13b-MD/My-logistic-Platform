@@ -16,9 +16,33 @@ export function LandingPage() {
   const isDark = actualTheme === "dark";
   const telegramUrl = import.meta.env.VITE_TELEGRAM_COMMUNITY_URL || "https://t.me/logistel_community";
 
-  // Set page title
+  // Set page title & scroll-reveal observer for sections and cards
   useEffect(() => {
     document.title = "Logistel | The Operating System for Global Logistics";
+
+    const elements = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
+    if (!("IntersectionObserver" in window)) {
+      elements.forEach((el) => el.classList.add("is-visible", "reveal-done"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const el = entry.target as HTMLElement;
+            el.classList.add("is-visible");
+            const delayMs = parseInt(el.dataset.revealDelay || "0", 10);
+            window.setTimeout(() => el.classList.add("reveal-done"), delayMs + 700);
+            observer.unobserve(el);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
   }, []);
 
   return (
@@ -136,21 +160,21 @@ export function LandingPage() {
 
         {/* HERO HEADER SECTION */}
         <section className="flex flex-col items-center justify-center text-center py-16 md:py-24 relative">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 mb-6 shadow-sm">
+          <div data-reveal data-reveal-delay="0" style={{ ["--reveal-delay" as any]: "0ms" }} className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 mb-6 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-teal-500 dark:bg-teal-400 animate-pulse shadow-[0_0_8px_rgba(45,212,191,0.8)]"></span>
             <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Logistel OS v2.4 Live</span>
           </div>
 
-          <h1 className="font-display text-4xl md:text-6xl text-slate-900 dark:text-slate-100 font-bold tracking-tight mb-6 max-w-4xl leading-tight">
+          <h1 data-reveal data-reveal-delay="100" style={{ ["--reveal-delay" as any]: "100ms" }} className="font-display text-4xl md:text-6xl text-slate-900 dark:text-slate-100 font-bold tracking-tight mb-6 max-w-4xl leading-tight">
             Next-Gen Autonomous Freight Telematics & Route Dispatch
           </h1>
 
-          <p className="text-sm md:text-base text-slate-600 dark:text-slate-400 max-w-2xl mb-10 leading-relaxed">
+          <p data-reveal data-reveal-delay="200" style={{ ["--reveal-delay" as any]: "200ms" }} className="text-sm md:text-base text-slate-600 dark:text-slate-400 max-w-2xl mb-10 leading-relaxed">
             Transform chaotic global supply chain data into a streamlined, executable interface. Achieve unprecedented technical precision, reduce operational bloat, and unlock massive cost-savings across your entire fleet ecosystem.
           </p>
 
           {/* Action Buttons with Glassmorphic Design */}
-          <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+          <div data-reveal data-reveal-delay="300" style={{ ["--reveal-delay" as any]: "300ms" }} className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
             <button
               onClick={() => navigate("/track")}
               className="glass-panel border border-teal-500/50 bg-teal-500/10 dark:bg-teal-500/20 hover:bg-teal-500/20 dark:hover:bg-teal-500/30 text-teal-700 dark:text-teal-300 backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all shadow-xl shadow-teal-500/10 flex items-center justify-center gap-2 cursor-pointer active:scale-95 hover:border-teal-400"
@@ -175,7 +199,7 @@ export function LandingPage() {
 
         {/* ─── VALUE PROPOSITIONS BENTO GRID (6 Feature Cards) ─── */}
         <section id="features" className="py-8 scroll-mt-20">
-          <div className="text-center mb-16">
+          <div data-reveal className="text-center mb-16">
             <span className="text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-widest bg-white dark:bg-slate-900/90 px-3.5 py-1.5 rounded-full border border-slate-200 dark:border-slate-800 shadow-sm">
               Full Logistics Platform Capabilities
             </span>
@@ -190,10 +214,10 @@ export function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
             {/* Bento Card 1: OSRM Real-Road Engine */}
-            <div className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-teal-500/40 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
+            <div data-reveal data-reveal-delay="0" style={{ ["--reveal-delay" as any]: "0ms" }} className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-teal-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-teal-500/10 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
               <div className="absolute inset-0 opacity-5 pointer-events-none bg-[radial-gradient(circle_at_center,rgba(45,52,73,0.4)_1px,transparent_1px)] bg-[size:16px_16px]"></div>
               <div className="relative z-10 flex flex-col h-full">
-                <div className="w-12 h-12 rounded-xl bg-teal-500/10 flex items-center justify-center mb-5 border border-teal-500/20 group-hover:border-teal-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-teal-500/10 flex items-center justify-center mb-5 border border-teal-500/20 group-hover:border-teal-500/50 group-hover:scale-110 transition-all">
                   <Icon icon="solar:routing-bold-duotone" className="text-teal-600 dark:text-teal-400 text-2xl" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">OSRM Real-Road Engine</h3>
@@ -208,9 +232,9 @@ export function LandingPage() {
             </div>
 
             {/* Bento Card 2: GPS Breadcrumb Audit Trail */}
-            <div className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-orange-500/40 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
+            <div data-reveal data-reveal-delay="100" style={{ ["--reveal-delay" as any]: "100ms" }} className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-orange-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-orange-500/10 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
               <div className="relative z-10 flex flex-col h-full">
-                <div className="w-12 h-12 rounded-xl bg-orange-500/10 flex items-center justify-center mb-5 border border-orange-500/20 group-hover:border-orange-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-orange-500/10 flex items-center justify-center mb-5 border border-orange-500/20 group-hover:border-orange-500/50 group-hover:scale-110 transition-all">
                   <Icon icon="solar:map-point-wave-bold-duotone" className="text-orange-500 dark:text-orange-400 text-2xl" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">GPS Breadcrumb Audit</h3>
@@ -225,9 +249,9 @@ export function LandingPage() {
             </div>
 
             {/* Bento Card 3: Dynamic Distance Pricing */}
-            <div className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-emerald-500/40 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
+            <div data-reveal data-reveal-delay="200" style={{ ["--reveal-delay" as any]: "200ms" }} className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-emerald-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-emerald-500/10 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
               <div className="relative z-10 flex flex-col h-full">
-                <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-5 border border-emerald-500/20 group-hover:border-emerald-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-5 border border-emerald-500/20 group-hover:border-emerald-500/50 group-hover:scale-110 transition-all">
                   <Icon icon="solar:calculator-minimalistic-bold-duotone" className="text-emerald-600 dark:text-emerald-400 text-2xl" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">Dynamic Fare Engine</h3>
@@ -242,9 +266,9 @@ export function LandingPage() {
             </div>
 
             {/* Bento Card 4: Digital Proof of Delivery */}
-            <div className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-sky-500/40 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
+            <div data-reveal data-reveal-delay="0" style={{ ["--reveal-delay" as any]: "0ms" }} className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-sky-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-sky-500/10 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
               <div className="relative z-10 flex flex-col h-full">
-                <div className="w-12 h-12 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 border border-sky-500/20 group-hover:border-sky-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-sky-500/10 flex items-center justify-center mb-5 border border-sky-500/20 group-hover:border-sky-500/50 group-hover:scale-110 transition-all">
                   <Icon icon="solar:verified-check-bold-duotone" className="text-sky-600 dark:text-sky-400 text-2xl" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">Proof of Delivery (POD)</h3>
@@ -259,9 +283,9 @@ export function LandingPage() {
             </div>
 
             {/* Bento Card 5: Real-time Socket Dispatch */}
-            <div className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-indigo-500/40 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
+            <div data-reveal data-reveal-delay="100" style={{ ["--reveal-delay" as any]: "100ms" }} className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-indigo-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-indigo-500/10 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
               <div className="relative z-10 flex flex-col h-full">
-                <div className="w-12 h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center mb-5 border border-indigo-500/20 group-hover:border-indigo-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-indigo-500/10 flex items-center justify-center mb-5 border border-indigo-500/20 group-hover:border-indigo-500/50 group-hover:scale-110 transition-all">
                   <Icon icon="solar:transmission-bold-duotone" className="text-indigo-600 dark:text-indigo-400 text-2xl" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">Live Socket Dispatch</h3>
@@ -276,9 +300,9 @@ export function LandingPage() {
             </div>
 
             {/* Bento Card 6: Developer REST API & Webhooks */}
-            <div className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-violet-500/40 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
+            <div data-reveal data-reveal-delay="200" style={{ ["--reveal-delay" as any]: "200ms" }} className="glass-panel rounded-2xl p-6 flex flex-col h-[320px] group hover:border-violet-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-violet-500/10 transition-all border border-slate-200 dark:border-slate-800 relative overflow-hidden">
               <div className="relative z-10 flex flex-col h-full">
-                <div className="w-12 h-12 rounded-xl bg-violet-500/10 flex items-center justify-center mb-5 border border-violet-500/20 group-hover:border-violet-500/50 transition-colors">
+                <div className="w-12 h-12 rounded-xl bg-violet-500/10 flex items-center justify-center mb-5 border border-violet-500/20 group-hover:border-violet-500/50 group-hover:scale-110 transition-all">
                   <Icon icon="solar:code-square-bold-duotone" className="text-violet-600 dark:text-violet-400 text-2xl" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">Developer API & Webhooks</h3>
@@ -297,7 +321,7 @@ export function LandingPage() {
 
         {/* ─── SOLUTIONS SECTION ─── */}
         <section id="solutions" className="py-16 scroll-mt-20 border-t border-slate-200 dark:border-slate-900/60">
-          <div className="text-center mb-16">
+          <div data-reveal className="text-center mb-16">
             <span className="text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-widest bg-white dark:bg-slate-900/80 px-3.5 py-1.5 rounded-full border border-slate-200 dark:border-slate-800 shadow-sm">
               Ecosystem Roles
             </span>
@@ -311,8 +335,8 @@ export function LandingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto items-stretch">
             {/* Solution 1: Dispatchers */}
-            <div className="glass-panel rounded-2xl p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col hover:border-teal-500/40 transition-all duration-300">
-              <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center mb-5">
+            <div data-reveal data-reveal-delay="0" style={{ ["--reveal-delay" as any]: "0ms" }} className="glass-panel rounded-2xl p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col group hover:border-teal-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-teal-500/10 transition-all duration-300">
+              <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                 <Icon icon="solar:user-speak-bold-duotone" className="text-teal-600 dark:text-teal-400 text-xl" />
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">For Fleet Dispatchers</h3>
@@ -322,8 +346,8 @@ export function LandingPage() {
             </div>
 
             {/* Solution 2: Drivers */}
-            <div className="glass-panel rounded-2xl p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col hover:border-amber-500/40 transition-all duration-300">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-5">
+            <div data-reveal data-reveal-delay="120" style={{ ["--reveal-delay" as any]: "120ms" }} className="glass-panel rounded-2xl p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col group hover:border-amber-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-300">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                 <Icon icon="solar:transmission-bold-duotone" className="text-amber-600 dark:text-amber-400 text-xl" />
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">For Delivery Drivers</h3>
@@ -333,8 +357,8 @@ export function LandingPage() {
             </div>
 
             {/* Solution 3: Customers */}
-            <div className="glass-panel rounded-2xl p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col hover:border-sky-500/40 transition-all duration-300">
-              <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center mb-5">
+            <div data-reveal data-reveal-delay="240" style={{ ["--reveal-delay" as any]: "240ms" }} className="glass-panel rounded-2xl p-6 border border-slate-200 dark:border-slate-800/80 flex flex-col group hover:border-sky-500/40 hover:-translate-y-1.5 hover:shadow-xl hover:shadow-sky-500/10 transition-all duration-300">
+              <div className="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                 <Icon icon="solar:bill-list-bold-duotone" className="text-sky-600 dark:text-sky-400 text-xl" />
               </div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-2">For End Customers</h3>
@@ -347,7 +371,7 @@ export function LandingPage() {
 
         {/* ─── PRICING SECTION ─── */}
         <section id="pricing" className="py-12 scroll-mt-20 border-t border-slate-200 dark:border-slate-900/60 pt-16">
-          <div className="text-center mb-16">
+          <div data-reveal className="text-center mb-16">
             <h2 className="font-display text-2xl md:text-3xl text-slate-900 dark:text-slate-100 font-bold mb-4">
               Flexible Plans Built for Growth
             </h2>
@@ -359,7 +383,7 @@ export function LandingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto items-stretch">
 
             {/* Tier 1: 30-Day Free Pilot */}
-            <div className="glass-panel rounded-2xl p-8 flex flex-col border border-slate-200 dark:border-slate-800 relative hover:border-slate-300 dark:hover:border-slate-700 transition-all">
+            <div data-reveal data-reveal-delay="0" style={{ ["--reveal-delay" as any]: "0ms" }} className="glass-panel rounded-2xl p-8 flex flex-col border border-slate-200 dark:border-slate-800 relative hover:border-slate-300 dark:hover:border-slate-700 hover:-translate-y-1.5 hover:shadow-xl transition-all">
               <div className="mb-6">
                 <span className="text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-widest bg-white dark:bg-slate-900 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-800 shadow-sm">
                   30-Day Free Pilot
@@ -413,7 +437,7 @@ export function LandingPage() {
             </div>
 
             {/* Tier 2: Pro */}
-            <div className="glass-panel rounded-2xl p-8 flex flex-col border border-teal-500/40 relative shadow-xl shadow-teal-500/5">
+            <div data-reveal data-reveal-delay="120" style={{ ["--reveal-delay" as any]: "120ms" }} className="glass-panel rounded-2xl p-8 flex flex-col border border-teal-500/40 relative shadow-xl shadow-teal-500/5 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-teal-500/15 transition-all">
               <div className="absolute -top-3 right-6 bg-teal-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full shadow-sm">
                 Most Popular
               </div>
@@ -461,7 +485,7 @@ export function LandingPage() {
             </div>
 
             {/* Tier 3: Enterprise */}
-            <div className="glass-panel rounded-2xl p-8 flex flex-col border border-slate-200 dark:border-slate-800 relative hover:border-slate-300 dark:hover:border-slate-700 transition-all">
+            <div data-reveal data-reveal-delay="240" style={{ ["--reveal-delay" as any]: "240ms" }} className="glass-panel rounded-2xl p-8 flex flex-col border border-slate-200 dark:border-slate-800 relative hover:border-slate-300 dark:hover:border-slate-700 hover:-translate-y-1.5 hover:shadow-xl transition-all">
               <div className="mb-6">
                 <span className="text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase tracking-widest bg-white dark:bg-slate-900 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-800 shadow-sm">Custom</span>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-4">Enterprise</h3>
@@ -505,8 +529,34 @@ export function LandingPage() {
 
       </main>
 
-      {/* ─── SMOOTH SCROLL LOCAL STYLE ─── */}
-      <style>{`html { scroll-behavior: smooth; }`}</style>
+      {/* ─── SMOOTH SCROLL & SCROLL-REVEAL ANIMATION STYLES ─── */}
+      <style>{`
+        html { scroll-behavior: smooth; }
+        [data-reveal]:not(.is-visible):not(.reveal-done) {
+          opacity: 0;
+          transform: translateY(32px) scale(0.98);
+        }
+        [data-reveal]:not(.reveal-done) {
+          transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+          transition-delay: var(--reveal-delay, 0ms);
+          will-change: opacity, transform;
+        }
+        [data-reveal].is-visible:not(.reveal-done) {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+        [data-reveal].reveal-done {
+          opacity: 1;
+          will-change: auto;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          [data-reveal] {
+            opacity: 1 !important;
+            transform: none !important;
+            transition: none !important;
+          }
+        }
+      `}</style>
 
       {/* ─── RICH ENTERPRISE FOOTER ─── */}
       <footer className="border-t border-slate-200 dark:border-slate-800/80 mt-20 pt-16 pb-12 bg-white/90 dark:bg-slate-950/80 backdrop-blur-2xl relative z-10 transition-colors duration-200">
