@@ -37,138 +37,25 @@ export function LandingPage() {
           <div className="absolute inset-0 bg-gradient-to-b from-[#080d1a]/30 via-[#080d1a]/40 to-[#080d1a]"></div>
         </div>
       ) : (
-        <div className="absolute top-0 left-0 w-full h-[660px] z-0 overflow-hidden pointer-events-none">
-          {/* Light Mode: Crisp architectural logistics grid + live animated SVG dispatch route network */}
+        <div className="absolute top-0 left-0 w-full h-[640px] z-0 overflow-hidden pointer-events-none">
+          {/* Light Mode: Clean, clearly visible architectural grid + soft teal/sky glow */}
           <div
             className="absolute inset-0"
             style={{
               backgroundImage:
-                "linear-gradient(to right, rgba(13, 148, 136, 0.11) 1px, transparent 1px), linear-gradient(to bottom, rgba(13, 148, 136, 0.11) 1px, transparent 1px)",
-              backgroundSize: "52px 52px",
+                "linear-gradient(to right, rgba(15, 118, 110, 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 118, 110, 0.22) 1px, transparent 1px)",
+              backgroundSize: "48px 48px",
             }}
           />
           <div
             className="absolute inset-0"
             style={{
               backgroundImage:
-                "radial-gradient(ellipse 65% 55% at 50% 22%, rgba(20, 184, 166, 0.18) 0%, rgba(14, 165, 233, 0.10) 40%, rgba(248, 250, 252, 0) 75%)",
+                "radial-gradient(circle at 50% 20%, rgba(20, 184, 166, 0.16) 0%, rgba(14, 165, 233, 0.08) 38%, rgba(248, 250, 252, 0) 72%)",
             }}
           />
-
-          {/* Live Animated SVG Route Corridors, Radar Rings & Moving Shipment Pulses */}
-          <svg
-            viewBox="0 0 1440 660"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            preserveAspectRatio="xMidYMid slice"
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full"
-          >
-            <defs>
-              <linearGradient id="routeTeal" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#0d9488" stopOpacity="0.15" />
-                <stop offset="50%" stopColor="#0d9488" stopOpacity="0.55" />
-                <stop offset="100%" stopColor="#0284c7" stopOpacity="0.2" />
-              </linearGradient>
-              <linearGradient id="routeSky" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#0284c7" stopOpacity="0.15" />
-                <stop offset="50%" stopColor="#14b8a6" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#0d9488" stopOpacity="0.15" />
-              </linearGradient>
-              <radialGradient id="hubGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#14b8a6" stopOpacity="0.35" />
-                <stop offset="100%" stopColor="#14b8a6" stopOpacity="0" />
-              </radialGradient>
-              <filter id="pulseGlow" x="-50%" y="-50%" width="200%" height="200%">
-                <feGaussianBlur stdDeviation="3" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-
-              {/* Dispatch Corridor Paths */}
-              <path id="corridor-1" d="M -40 470 C 160 390, 260 190, 480 155 C 720 115, 920 120, 1180 210 C 1300 255, 1390 245, 1480 215" />
-              <path id="corridor-2" d="M -40 210 C 140 270, 240 460, 490 505 C 760 555, 1020 510, 1240 375 C 1340 315, 1410 300, 1480 310" />
-              <path id="corridor-3" d="M 110 640 C 190 480, 260 350, 390 250 C 520 150, 640 85, 860 95 C 1060 105, 1210 190, 1340 90" />
-              <path id="corridor-4" d="M 1360 630 C 1220 490, 1140 380, 990 475 C 830 575, 580 575, 360 445 C 210 355, 120 350, -30 375" />
-            </defs>
-
-            {/* Subtle Radar Concentric Rings Framing Left & Right Flanks */}
-            <g opacity="0.5">
-              <circle cx="195" cy="300" r="115" stroke="#0d9488" strokeOpacity="0.14" strokeWidth="1" strokeDasharray="4 6" />
-              <circle cx="195" cy="300" r="185" stroke="#0284c7" strokeOpacity="0.10" strokeWidth="1" />
-              <circle cx="1245" cy="270" r="125" stroke="#0d9488" strokeOpacity="0.14" strokeWidth="1" strokeDasharray="4 6" />
-              <circle cx="1245" cy="270" r="205" stroke="#0284c7" strokeOpacity="0.10" strokeWidth="1" />
-            </g>
-
-            {/* Route Corridor Tracks (solid thin base + animated dashed stream) */}
-            <use href="#corridor-1" stroke="url(#routeTeal)" strokeWidth="2" />
-            <use href="#corridor-1" stroke="#0d9488" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="7 11">
-              <animate attributeName="stroke-dashoffset" from="0" to="-36" dur="2.6s" repeatCount="indefinite" />
-            </use>
-
-            <use href="#corridor-2" stroke="url(#routeSky)" strokeWidth="2" />
-            <use href="#corridor-2" stroke="#0284c7" strokeOpacity="0.42" strokeWidth="2" strokeDasharray="7 11">
-              <animate attributeName="stroke-dashoffset" from="0" to="-36" dur="3.1s" repeatCount="indefinite" />
-            </use>
-
-            <use href="#corridor-3" stroke="url(#routeTeal)" strokeWidth="1.5" strokeOpacity="0.7" />
-            <use href="#corridor-4" stroke="url(#routeSky)" strokeWidth="1.5" strokeOpacity="0.7" />
-
-            {/* Moving Shipment Pulses Traveling Along Corridors */}
-            <g filter="url(#pulseGlow)">
-              <circle r="5" fill="#0d9488">
-                <animateMotion dur="9s" repeatCount="indefinite">
-                  <mpath href="#corridor-1" />
-                </animateMotion>
-              </circle>
-              <circle r="4.5" fill="#0284c7">
-                <animateMotion dur="11s" begin="2.5s" repeatCount="indefinite">
-                  <mpath href="#corridor-2" />
-                </animateMotion>
-              </circle>
-              <circle r="4" fill="#14b8a6">
-                <animateMotion dur="10s" begin="1s" repeatCount="indefinite">
-                  <mpath href="#corridor-3" />
-                </animateMotion>
-              </circle>
-              <circle r="4.5" fill="#0284c7">
-                <animateMotion dur="12s" begin="4s" repeatCount="indefinite">
-                  <mpath href="#corridor-4" />
-                </animateMotion>
-              </circle>
-            </g>
-
-            {/* Pulsing Dispatch Hub Nodes */}
-            {[
-              { cx: 195, cy: 300, color: "#0d9488", delay: "0s" },
-              { cx: 390, cy: 250, color: "#0284c7", delay: "0.7s" },
-              { cx: 490, cy: 505, color: "#0d9488", delay: "1.4s" },
-              { cx: 1085, cy: 185, color: "#0284c7", delay: "0.4s" },
-              { cx: 1245, cy: 270, color: "#0d9488", delay: "1.1s" },
-              { cx: 1180, cy: 405, color: "#0284c7", delay: "1.8s" },
-            ].map((hub, idx) => (
-              <g key={idx}>
-                <circle cx={hub.cx} cy={hub.cy} r="28" fill="url(#hubGlow)" />
-                <circle cx={hub.cx} cy={hub.cy} r="6" stroke={hub.color} strokeWidth="1.5" fill="none" opacity="0.65">
-                  <animate attributeName="r" values="6;22" dur="2.8s" begin={hub.delay} repeatCount="indefinite" />
-                  <animate attributeName="opacity" values="0.65;0" dur="2.8s" begin={hub.delay} repeatCount="indefinite" />
-                </circle>
-                <circle cx={hub.cx} cy={hub.cy} r="4.5" fill="#ffffff" stroke={hub.color} strokeWidth="2.5" />
-              </g>
-            ))}
-          </svg>
-
-          {/* Soft center clarity halo so hero headline stays crisp & smooth bottom fade */}
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                "radial-gradient(ellipse 46% 42% at 50% 42%, rgba(248, 250, 252, 0.72) 0%, rgba(248, 250, 252, 0.15) 68%, rgba(248, 250, 252, 0) 100%)",
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-50/15 via-transparent to-slate-50"></div>
+          {/* Smooth fade into bg-slate-50 below */}
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-slate-50/25 to-slate-50"></div>
         </div>
       )}
 
