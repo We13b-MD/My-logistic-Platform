@@ -38,12 +38,12 @@ export function LandingPage() {
         </div>
       ) : (
         <div className="absolute top-0 left-0 w-full h-[640px] z-0 overflow-hidden pointer-events-none">
-          {/* Light Mode: Clean, clearly visible architectural grid + soft teal/sky glow */}
+          {/* Light Mode: Crisp, dark, clearly visible architectural grid + soft teal/sky glow */}
           <div
             className="absolute inset-0"
             style={{
               backgroundImage:
-                "linear-gradient(to right, rgba(15, 118, 110, 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(15, 118, 110, 0.22) 1px, transparent 1px)",
+                "linear-gradient(to right, rgba(17, 94, 89, 0.34) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 94, 89, 0.34) 1px, transparent 1px)",
               backgroundSize: "48px 48px",
             }}
           />
@@ -54,8 +54,8 @@ export function LandingPage() {
                 "radial-gradient(circle at 50% 20%, rgba(20, 184, 166, 0.16) 0%, rgba(14, 165, 233, 0.08) 38%, rgba(248, 250, 252, 0) 72%)",
             }}
           />
-          {/* Smooth fade into bg-slate-50 below */}
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-slate-50/25 to-slate-50"></div>
+          {/* Smooth fade into bg-slate-50 at the bottom edge */}
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-slate-50"></div>
         </div>
       )}
 
