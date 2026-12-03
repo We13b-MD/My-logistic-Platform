@@ -10,6 +10,20 @@ const tenantController = new TenantController();
 tenantRouter.post("/onboard", validateOnboardTenant, (req, res) => tenantController.onboard(req, res));
 tenantRouter.get("/subdomain/:subdomain", (req, res) => tenantController.getBySubdomain(req, res));
 
+// Tenant Bank Details (Direct-to-Courier Delivery Payout Account)
+tenantRouter.get(
+  "/bank-details",
+  authenticate,
+  (req, res) => tenantController.getBankDetails(req, res)
+);
+
+tenantRouter.put(
+  "/bank-details",
+  authenticate,
+  authorize(["TENANT_SUPER_ADMIN"]),
+  (req, res) => tenantController.updateBankDetails(req, res)
+);
+
 // Platform Admin routes
 tenantRouter.get(
   "/",

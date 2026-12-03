@@ -20,12 +20,16 @@ model Tenant {
   paystackCustomerCode     String?
   paystackSubscriptionCode String?
   subscriptionStatus       SubscriptionStatus @default(TRIAL)
+  bankName                 String?            // Company's own bank / Moniepoint / OPay for direct customer transfers
+  bankAccountNumber        String?
+  bankAccountName          String?
   deliveries               Delivery[]
   Invoice                  Invoice[]
   PricingRule              PricingRule?
   users                    User[]
   vehicles                 Vehicle[]
   driverRemittances        DriverRemittance[]
+  deliveryPayments         DeliveryPayment[]
   apiKeys                  ApiKey[]
 }
 
@@ -107,6 +111,11 @@ model Delivery {
   recipientEmail          String?
   distanceKm              Float?
   estimatedPrice          Float?
+  paymentMode             PaymentMode          @default(PAY_ON_DELIVERY)
+  paymentStatus           PaymentStatus        @default(UNPAID)
+  amountPaid              Float                @default(0)
+  driverCollectedAmount   Float                @default(0) // Strictly cash/POS physically collected by driver (feeds remittance ledger)
+  codItemValue            Float                @default(0) // Optional vendor goods COD amount kept separate from delivery fare
   apiKeyId                String?              // Set when created through the public Developer API
   externalReference       String?              // Merchant's own order ID (prevents duplicate shipments on retries)
   driver                  DriverProfile?       @relation(fields: [driverId], references: [id])
@@ -115,6 +124,7 @@ model Delivery {
   apiKey                  ApiKey?              @relation(fields: [apiKeyId], references: [id])
   Invoice                 Invoice?
   breadcrumbs             LocationBreadcrumb[] // GPS audit trail for this delivery
+  payments                DeliveryPayment[]    // Deposit / balance installment audit log
 
   @@unique([apiKeyId, externalReference])
   @@index([apiKeyId])
@@ -214,8 +224,22 @@ enum VehicleType {
 
 enum InvoiceStatus {
   UNPAID
+  PARTIALLY_PAID
   PAID
   VOIDED
+}
+
+enum PaymentMode {
+  PREPAID
+  PART_PAYMENT
+  PAY_ON_DELIVERY
+  CORPORATE_CREDIT
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
 }
 
 enum SubscriptionStatus {
@@ -315,4 +339,32 @@ model ApiKey {
   deliveries    Delivery[]
 
   @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DeliveryPayment — Flexible Deposit / Balance / COD Installment Ledger
+// ─────────────────────────────────────────────────────────────────────────────
+// Records every payment made directly to the logistics company (Bank Transfer,
+// Cash, or POS) or collected on-site by the driver. Supports 50/50, 70/30,
+// flat custom deposits, and multi-installment trips without Logistel holding funds.
+// ─────────────────────────────────────────────────────────────────────────────
+model DeliveryPayment {
+  id          String   @id @default(uuid())
+  tenantId    String
+  deliveryId  String
+  amount      Float
+  method      String   @default("BANK_TRANSFER") // BANK_TRANSFER, CASH, POS
+  collectedBy String   @default("COMPANY_DIRECT") // COMPANY_DIRECT, DRIVER
+  stage       String   @default("DEPOSIT") // DEPOSIT, BALANCE, FULL
+  reference   String?
+  notes       String?
+  recordedBy  String?  // Email of dispatcher/admin/driver who recorded it
+  driverId    String?  // Set when collectedBy === "DRIVER"
+  createdAt   DateTime @default(now())
+  delivery    Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@index([deliveryId])
+  @@index([createdAt])
 }

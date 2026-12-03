@@ -194,7 +194,9 @@ export class PricingService {
     });
   }
 
-  // Initializes a Paystack transaction checkout URL using UPR custom reference
+  // Initializes a Paystack transaction checkout URL.
+  // SECURITY / COMPLIANCE: Logistel's platform Paystack key is strictly for SaaS subscriptions
+  // (logistics companies paying Logistel), NEVER for collecting end-customer delivery fares.
   async initializePaystackCheckout(params: {
     email: string;
     amountInNaira: number;
@@ -202,6 +204,12 @@ export class PricingService {
     metadata?: Record<string, any>;
     reference?: string;
   }) {
+    if (params.metadata?.deliveryId) {
+      throw new Error(
+        "Delivery payments go directly to the logistics company's bank account, POS, or cash — not through Logistel's Paystack."
+      );
+    }
+
     const amountKobo = Math.round(params.amountInNaira * 100);
     const ref = params.reference || params.metadata?.paymentReference || `test_ref_${Date.now()}`;
 

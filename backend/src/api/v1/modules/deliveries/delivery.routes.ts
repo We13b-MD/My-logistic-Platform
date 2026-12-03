@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { DeliveryController } from './delivery.controller';
 import { authenticate, authorize } from '../../middlewares/auth.middleware'
-import { validateCreateDelivery, validateUpdateStatus } from './delivery.validation';
+import { validateCreateDelivery, validateUpdateStatus, validateRecordDeliveryPayment } from './delivery.validation';
 import { generalApiLimiter } from '../../middlewares/rateLimiter.middleware';
 import { checkTenantSubscription } from '../../middlewares/subscription.middleware';
 
@@ -81,6 +81,24 @@ deliveryRouter.post(
     authorize(['DRIVER', 'TENANT_SUPER_ADMIN', 'TENANT_SUB_ADMIN']),
     generalApiLimiter,
     (req, res) => deliveryController.uploadPOD(req, res)
+);
+
+// Record a deposit / balance payment or confirm bank transfer alert
+deliveryRouter.post(
+    '/:id/payments',
+    authenticate,
+    authorize(['DRIVER', 'TENANT_SUPER_ADMIN', 'TENANT_SUB_ADMIN']),
+    generalApiLimiter,
+    validateRecordDeliveryPayment,
+    (req, res) => deliveryController.recordPayment(req, res)
+);
+
+// List payment installments for a delivery
+deliveryRouter.get(
+    '/:id/payments',
+    authenticate,
+    generalApiLimiter,
+    (req, res) => deliveryController.getPayments(req, res)
 );
 
 export { deliveryRouter }

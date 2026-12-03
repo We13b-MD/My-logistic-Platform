@@ -1,11 +1,12 @@
 import React, { useState } from "react";
-import { Delivery } from "@/types";
+import { Delivery, TenantBankDetails } from "@/types";
 import { Icon } from "@iconify/react";
 
 interface WaybillModalProps {
   delivery: Delivery | null;
   companyName?: string;
   subdomain?: string;
+  bankDetails?: TenantBankDetails | null;
   onClose: () => void;
 }
 
@@ -13,6 +14,7 @@ export const WaybillModal: React.FC<WaybillModalProps> = ({
   delivery,
   companyName = "Logistel Fleet",
   subdomain = "app",
+  bankDetails,
   onClose,
 }) => {
   const [format, setFormat] = useState<"a4" | "thermal">("a4");
@@ -202,6 +204,62 @@ export const WaybillModal: React.FC<WaybillModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Payment Breakdown & Direct Company Bank Details */}
+              {(() => {
+                const totalFare = Math.round(delivery.estimatedPrice || 0);
+                const amountPaid = Math.round(delivery.amountPaid || 0);
+                const balanceDue = Math.max(0, totalFare - amountPaid);
+                const codGoods = Math.round(delivery.codItemValue || 0);
+                const modeLabel =
+                  delivery.paymentMode === "PREPAID"
+                    ? "PREPAID"
+                    : delivery.paymentMode === "PART_PAYMENT"
+                    ? "PART-PAYMENT"
+                    : delivery.paymentMode === "CORPORATE_CREDIT"
+                    ? "CORPORATE CREDIT"
+                    : "PAY ON DELIVERY";
+
+                return (
+                  <div className="border border-slate-300 rounded-lg p-3.5 bg-slate-50 space-y-2.5 text-xs">
+                    <div className="grid grid-cols-4 gap-3">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Payment Terms</span>
+                        <span className="font-bold text-slate-900">{modeLabel}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Agreed Fare</span>
+                        <span className="font-bold text-slate-900">₦{totalFare.toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-emerald-600 block">Paid So Far</span>
+                        <span className="font-bold text-emerald-700">₦{amountPaid.toLocaleString()}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-amber-600 block">Balance Due</span>
+                        <span className="font-black text-amber-700">
+                          {delivery.paymentMode === "CORPORATE_CREDIT" ? "BILLED MONTHLY" : `₦${balanceDue.toLocaleString()}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {codGoods > 0 && (
+                      <div className="text-[11px] font-bold text-sky-800 border-t border-slate-200 pt-2">
+                        Vendor COD Goods Value (Collect Separately): ₦{codGoods.toLocaleString()}
+                      </div>
+                    )}
+
+                    {bankDetails?.bankAccountNumber && balanceDue > 0 && delivery.paymentMode !== "CORPORATE_CREDIT" && (
+                      <div className="border-t border-slate-200 pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-slate-700">Pay Balance Directly To:</span>
+                        <span className="font-mono font-bold text-slate-900">
+                          {bankDetails.bankName} • {bankDetails.bankAccountNumber} ({bankDetails.bankAccountName})
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Security & Transit Handshake Notice */}
               <div className="border border-amber-300 bg-amber-50/60 rounded-lg p-3 flex items-start gap-3">

@@ -1,6 +1,6 @@
 import { prisma } from "../../../../config/prisma"
 import { CreateDeliveryDTO, IDriverAssignmentStrategy } from './delivery.types';
-import { DeliveryStatus, VehicleType } from '@prisma/client';
+import { DeliveryStatus, InvoiceStatus, PaymentMode, PaymentStatus, VehicleType } from '@prisma/client';
 import crypto from 'crypto';
 import { deliveryQueue } from './delivery.queue';
 import { sendOtpEmail } from "../../../../utils/email.util";
@@ -85,11 +85,27 @@ export class DeliveryService {
         this.matchingStrategy = matchingStrategy;
     }
 
-    async create(senderId: string, tenantId: string, data: CreateDeliveryDTO & { expectedDeliveryTime?: string; vehicleType?: VehicleType }) {
+    async create(
+        senderId: string,
+        tenantId: string,
+        data: CreateDeliveryDTO & {
+            expectedDeliveryTime?: string;
+            vehicleType?: VehicleType;
+            paymentMode?: PaymentMode;
+            agreedPrice?: number;
+            depositAmount?: number;
+            depositMethod?: "BANK_TRANSFER" | "CASH" | "POS";
+            depositReference?: string;
+            codItemValue?: number;
+        },
+        actor?: { id: string; role: string; email?: string }
+    ) {
         const deliveryOtp = crypto.randomInt(100000, 999999).toString();
         const cleanRecipientEmail = data.recipientEmail?.trim() || null;
+        const isDispatcherOrAdmin =
+            actor?.role === "TENANT_SUPER_ADMIN" || actor?.role === "TENANT_SUB_ADMIN";
 
-        // Calculate distance and fare server-side so callers cannot tamper with prices
+        // Calculate distance and suggested fare server-side
         let distanceKm: number | null = null;
         let estimatedPrice: number | null = null;
         try {
@@ -107,28 +123,90 @@ export class DeliveryService {
             console.warn("[Delivery] Server-side quote calculation skipped:", err?.message || err);
         }
 
-        // Explicit field mapping — never spread raw req.body into Prisma (prevents mass assignment)
-        const delivery = await prisma.delivery.create({
-            data: {
-                tenantId,
-                senderId,
-                status: DeliveryStatus.PENDING,
-                pickupAddress: data.pickupAddress,
-                pickupLatitude: data.pickupLatitude,
-                pickupLongitude: data.pickupLongitude,
-                senderPhone: data.senderPhone,
-                dropoffAddress: data.dropoffAddress,
-                dropoffLatitude: data.dropoffLatitude,
-                dropoffLongitude: data.dropoffLongitude,
-                recipientName: data.recipientName,
-                recipientPhone: data.recipientPhone,
-                recipientEmail: cleanRecipientEmail,
-                expectedDeliveryTime: data.expectedDeliveryTime ? new Date(data.expectedDeliveryTime) : null,
-                deliveryOtp,
-                distanceKm,
-                estimatedPrice,
+        // Only Dispatchers/Admins may set a negotiated/zone agreed fare; customers always use server-calculated fare
+        if (isDispatcherOrAdmin && typeof data.agreedPrice === "number" && data.agreedPrice > 0) {
+            estimatedPrice = Math.round(data.agreedPrice);
+        }
+
+        const totalFare = estimatedPrice || 0;
+        const paymentMode: PaymentMode =
+            isDispatcherOrAdmin && data.paymentMode ? data.paymentMode : PaymentMode.PAY_ON_DELIVERY;
+        const codItemValue =
+            isDispatcherOrAdmin && typeof data.codItemValue === "number" && data.codItemValue > 0
+                ? Math.round(data.codItemValue)
+                : 0;
+
+        let initialAmountPaid = 0;
+        let initialPaymentStatus: PaymentStatus = PaymentStatus.UNPAID;
+        let initialPaymentStage: "FULL" | "DEPOSIT" | null = null;
+
+        if (paymentMode === PaymentMode.PREPAID && totalFare > 0) {
+            initialAmountPaid = totalFare;
+            initialPaymentStatus = PaymentStatus.PAID;
+            initialPaymentStage = "FULL";
+        } else if (paymentMode === PaymentMode.PART_PAYMENT) {
+            const rawDeposit = typeof data.depositAmount === "number" && data.depositAmount > 0 ? Math.round(data.depositAmount) : 0;
+            if (rawDeposit > 0) {
+                initialAmountPaid = rawDeposit;
+                initialPaymentStatus = totalFare > 0 && rawDeposit >= totalFare ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
+                initialPaymentStage = "DEPOSIT";
             }
+        }
+
+        // Explicit field mapping inside transaction so initial deposit payment is recorded atomically
+        const delivery = await prisma.$transaction(async (tx) => {
+            const created = await tx.delivery.create({
+                data: {
+                    tenantId,
+                    senderId,
+                    status: DeliveryStatus.PENDING,
+                    pickupAddress: data.pickupAddress,
+                    pickupLatitude: data.pickupLatitude,
+                    pickupLongitude: data.pickupLongitude,
+                    senderPhone: data.senderPhone,
+                    dropoffAddress: data.dropoffAddress,
+                    dropoffLatitude: data.dropoffLatitude,
+                    dropoffLongitude: data.dropoffLongitude,
+                    recipientName: data.recipientName,
+                    recipientPhone: data.recipientPhone,
+                    recipientEmail: cleanRecipientEmail,
+                    expectedDeliveryTime: data.expectedDeliveryTime ? new Date(data.expectedDeliveryTime) : null,
+                    deliveryOtp,
+                    distanceKm,
+                    estimatedPrice,
+                    paymentMode,
+                    paymentStatus: initialPaymentStatus,
+                    amountPaid: initialAmountPaid,
+                    driverCollectedAmount: 0,
+                    codItemValue,
+                },
+            });
+
+            if (initialPaymentStage && initialAmountPaid > 0) {
+                await tx.deliveryPayment.create({
+                    data: {
+                        tenantId,
+                        deliveryId: created.id,
+                        amount: initialAmountPaid,
+                        method: data.depositMethod || "BANK_TRANSFER",
+                        collectedBy: "COMPANY_DIRECT",
+                        stage: initialPaymentStage,
+                        reference: data.depositReference || null,
+                        notes: initialPaymentStage === "FULL" ? "Prepaid in full at booking" : "Upfront deposit recorded at booking",
+                        recordedBy: actor?.email || null,
+                    },
+                });
+            }
+
+            return tx.delivery.findUnique({
+                where: { id: created.id },
+                include: {
+                    payments: { orderBy: { createdAt: "desc" } },
+                },
+            });
         });
+
+        const createdDelivery = delivery!;
 
         // Real-life OTP Email Dispatch: send OTP email to recipient or sender
         let targetEmail = cleanRecipientEmail;
@@ -148,7 +226,7 @@ export class DeliveryService {
         // Queue the driver-matching job in Redis asynchronously without blocking the HTTP response.
         // If Redis is slow or unavailable, the delivery is still safely created and available for drivers to claim.
         deliveryQueue.add('MATCH_DRIVER', {
-            deliveryId: delivery.id,
+            deliveryId: createdDelivery.id,
             tenantId,
             pickupLatitude: data.pickupLatitude,
             pickupLongitude: data.pickupLongitude,
@@ -156,7 +234,7 @@ export class DeliveryService {
             console.warn("[Queue] Redis driver matching unavailable or failed:", err?.message || err);
         });
 
-        return delivery;
+        return createdDelivery;
     }
 
     async getById(deliveryId: string, tenantId: string, actor?: { id: string; role: string; email?: string }) {
@@ -164,7 +242,8 @@ export class DeliveryService {
             where: { id: deliveryId },
             include: {
                 sender: { select: { email: true } },
-                driver: { include: { user: { select: { email: true } } } }
+                driver: { include: { user: { select: { email: true } } } },
+                payments: { orderBy: { createdAt: "desc" } },
             }
         });
 
@@ -254,6 +333,16 @@ export class DeliveryService {
                 if (delivery.status !== DeliveryStatus.PICKED_UP && delivery.status !== DeliveryStatus.IN_TRANSIT) {
                     throw new Error('Delivery must be picked up or in transit before delivered');
                 }
+
+                // Nigerian Balance Gate: block handover if non-credit delivery still has unpaid fare balance
+                const totalFare = delivery.estimatedPrice || 0;
+                const balanceDue = Math.max(0, totalFare - (delivery.amountPaid || 0));
+                if (delivery.paymentMode !== PaymentMode.CORPORATE_CREDIT && balanceDue > 0) {
+                    throw new Error(
+                        `Payment balance of ₦${Math.round(balanceDue).toLocaleString()} must be cleared (confirm bank transfer alert or record Cash/POS collection) before completing delivery.`
+                    );
+                }
+
                 if (!providedOtp) throw new Error('otp is required to complete a delivery');
 
                 // Constant-time comparison with explicit byte-length guard so timingSafeEqual never throws RangeError
@@ -371,6 +460,9 @@ export class DeliveryService {
                                 }
                             }
                         }
+                    },
+                    payments: {
+                        orderBy: { createdAt: 'desc' },
                     },
                 }
             }),
@@ -521,5 +613,144 @@ export class DeliveryService {
         notifyDeliveryStatusChange(deliveryId);
 
         return result;
+    }
+
+    /**
+     * Record any custom deposit / balance installment (company bank alert confirmation or driver Cash/POS).
+     * Automatically updates Delivery.amountPaid, paymentStatus, driverCollectedAmount, and linked Invoice.
+     */
+    async recordPayment(
+        deliveryId: string,
+        tenantId: string,
+        actor: { id: string; role: string; email?: string },
+        data: {
+            amount: number;
+            method?: "BANK_TRANSFER" | "CASH" | "POS";
+            collectedBy?: "COMPANY_DIRECT" | "DRIVER";
+            stage?: "DEPOSIT" | "BALANCE" | "FULL";
+            reference?: string;
+            notes?: string;
+        }
+    ) {
+        let driverProfileId: string | null = null;
+        const isDriver = actor.role === "DRIVER";
+
+        if (isDriver) {
+            const profile = await prisma.driverProfile.findUnique({
+                where: { userId: actor.id },
+                select: { id: true },
+            });
+            if (!profile) throw new Error("Forbidden: Driver profile not found");
+            driverProfileId = profile.id;
+        }
+
+        const method = data.method || (isDriver ? "CASH" : "BANK_TRANSFER");
+        if (isDriver && method === "BANK_TRANSFER") {
+            throw new Error(
+                "Bank transfers must be confirmed by your dispatcher/admin after checking the company bank alert. Drivers may only log Cash or POS collected on-site."
+            );
+        }
+
+        const collectedBy: "COMPANY_DIRECT" | "DRIVER" = isDriver
+            ? "DRIVER"
+            : data.collectedBy || "COMPANY_DIRECT";
+
+        const amount = Math.round(Number(data.amount));
+        if (!amount || amount <= 0) {
+            throw new Error("Payment amount must be greater than zero");
+        }
+
+        return await prisma.$transaction(async (tx) => {
+            const delivery = await tx.delivery.findUnique({
+                where: { id: deliveryId },
+                include: { Invoice: true },
+            });
+
+            if (!delivery) throw new Error("Delivery not found");
+            if (delivery.tenantId !== tenantId) throw new Error("Access Denied: Tenant Isolation Breach");
+
+            if (isDriver && delivery.driverId !== driverProfileId) {
+                throw new Error("Forbidden: You can only record collections on deliveries assigned to you");
+            }
+
+            const totalFare = delivery.estimatedPrice || 0;
+            const prevPaid = delivery.amountPaid || 0;
+            const newAmountPaid = prevPaid + amount;
+            const newDriverCollected =
+                (delivery.driverCollectedAmount || 0) + (collectedBy === "DRIVER" ? amount : 0);
+
+            const stage =
+                data.stage ||
+                (prevPaid === 0 && totalFare > 0 && amount >= totalFare
+                    ? "FULL"
+                    : prevPaid === 0
+                    ? "DEPOSIT"
+                    : "BALANCE");
+
+            const paymentStatus: PaymentStatus =
+                totalFare > 0 && newAmountPaid >= totalFare
+                    ? PaymentStatus.PAID
+                    : newAmountPaid > 0
+                    ? PaymentStatus.PARTIALLY_PAID
+                    : PaymentStatus.UNPAID;
+
+            const payment = await tx.deliveryPayment.create({
+                data: {
+                    tenantId,
+                    deliveryId,
+                    amount,
+                    method,
+                    collectedBy,
+                    stage,
+                    reference: data.reference || null,
+                    notes: data.notes || null,
+                    recordedBy: actor.email || null,
+                    driverId: collectedBy === "DRIVER" ? driverProfileId || delivery.driverId : null,
+                },
+            });
+
+            const updatedDelivery = await tx.delivery.update({
+                where: { id: deliveryId },
+                data: {
+                    amountPaid: newAmountPaid,
+                    driverCollectedAmount: newDriverCollected,
+                    paymentStatus,
+                },
+                include: {
+                    sender: { select: { email: true } },
+                    driver: { include: { user: { select: { email: true } } } },
+                    payments: { orderBy: { createdAt: "desc" } },
+                },
+            });
+
+            if (delivery.Invoice) {
+                await tx.invoice.update({
+                    where: { id: delivery.Invoice.id },
+                    data: {
+                        status:
+                            paymentStatus === PaymentStatus.PAID
+                                ? InvoiceStatus.PAID
+                                : paymentStatus === PaymentStatus.PARTIALLY_PAID
+                                ? InvoiceStatus.PARTIALLY_PAID
+                                : InvoiceStatus.UNPAID,
+                    },
+                });
+            }
+
+            return {
+                payment,
+                delivery: updatedDelivery,
+                balanceDue: Math.max(0, totalFare - newAmountPaid),
+            };
+        });
+    }
+
+    async getPayments(deliveryId: string, tenantId: string, actor?: { id: string; role: string; email?: string }) {
+        // Reuse ownership & tenant isolation checks
+        await this.getById(deliveryId, tenantId, actor);
+        return await prisma.deliveryPayment.findMany({
+            where: { deliveryId, tenantId },
+            orderBy: { createdAt: "desc" },
+        });
     }
 }

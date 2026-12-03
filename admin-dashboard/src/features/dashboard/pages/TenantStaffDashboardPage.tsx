@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Delivery, DriverProfile, DeliveryStatus } from "@/types";
 import { LogistelLogo } from "@/components/LogistelLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { RecordDeliveryPaymentModal } from "@/components/RecordDeliveryPaymentModal";
 
 // Leaflet map imports
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
@@ -116,6 +117,8 @@ export function TenantStaffDashboardPage() {
       if (!isBackground) setLoading(false);
     }
   };
+
+  const [paymentModalDelivery, setPaymentModalDelivery] = useState<Delivery | null>(null);
 
   useEffect(() => {
     fetchData();
@@ -456,14 +459,51 @@ export function TenantStaffDashboardPage() {
                           <td className="px-6 py-4 text-center font-mono font-bold text-emerald-700 dark:text-emerald-400">
                             {del.deliveryOtp}
                           </td>
-                          <td className="px-6 py-4 text-center">
-                            <span
-                              className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${getStatusBadgeClass(
-                                del.status
-                              )}`}
-                            >
-                              {del.status}
-                            </span>
+                          <td className="px-6 py-4 text-center space-y-1.5">
+                            <div>
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${getStatusBadgeClass(
+                                  del.status
+                                )}`}
+                              >
+                                {del.status}
+                              </span>
+                            </div>
+                            {(() => {
+                              const fare = Math.round(del.estimatedPrice || 0);
+                              const paid = Math.round(del.amountPaid || 0);
+                              const bal = Math.max(0, fare - paid);
+                              const isCredit = del.paymentMode === "CORPORATE_CREDIT";
+                              const isPaid = del.paymentStatus === "PAID" || (fare > 0 && bal === 0);
+                              return (
+                                <div className="flex flex-col items-center gap-1">
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                      isPaid
+                                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                        : isCredit
+                                        ? "bg-violet-500/15 text-violet-600 dark:text-violet-400"
+                                        : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                    }`}
+                                  >
+                                    {isPaid
+                                      ? `PAID ₦${fare.toLocaleString()}`
+                                      : isCredit
+                                      ? `CREDIT ₦${fare.toLocaleString()}`
+                                      : `BAL ₦${bal.toLocaleString()}`}
+                                  </span>
+                                  {del.status !== "CANCELLED" && (!isPaid || isCredit) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPaymentModalDelivery(del)}
+                                      className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                    >
+                                      Confirm Alert / Payment
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="px-6 py-4 text-right">
                             <select
@@ -558,6 +598,13 @@ export function TenantStaffDashboardPage() {
               </MapContainer>
             </div>
           </div>
+        )}
+        {paymentModalDelivery && (
+          <RecordDeliveryPaymentModal
+            delivery={paymentModalDelivery}
+            onSuccess={() => fetchData(true)}
+            onClose={() => setPaymentModalDelivery(null)}
+          />
         )}
       </main>
     </div>

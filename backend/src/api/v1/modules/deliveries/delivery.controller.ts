@@ -9,9 +9,9 @@ export class DeliveryController {
     async create(req: Request, res: Response) {
         try {
             //Extract authenticated userID and tenantID from request context (set by JWT middleware)
-            const senderId = (req as any).user.id;
-            const tenantId = (req as any).user.tenantId
-            const delivery = await deliveryService.create(senderId, tenantId, req.body);
+            const senderId = req.user!.id;
+            const tenantId = req.user!.tenantId;
+            const delivery = await deliveryService.create(senderId, tenantId, req.body, req.user);
             return res.status(201).json({
                 status: 'success',
                 data: delivery
@@ -220,6 +220,47 @@ export class DeliveryController {
             return res.status(400).json({
                 status: 'error',
                 message: err.message || 'Failed to assign driver'
+            });
+        }
+    }
+
+    /**
+     * Record a deposit, balance transfer confirmation, or driver Cash/POS collection on a delivery.
+     */
+    async recordPayment(req: Request, res: Response) {
+        try {
+            const tenantId = req.user!.tenantId;
+            const deliveryId = req.params.id as string;
+            const result = await deliveryService.recordPayment(deliveryId, tenantId, req.user!, req.body);
+            return res.status(201).json({
+                status: 'success',
+                message: 'Payment recorded successfully',
+                data: result,
+            });
+        } catch (err: any) {
+            return res.status(err.message.includes('Forbidden') || err.message.includes('Access Denied') ? 403 : 400).json({
+                status: 'error',
+                message: err.message || 'Failed to record payment',
+            });
+        }
+    }
+
+    /**
+     * Retrieve installment payment history for a delivery.
+     */
+    async getPayments(req: Request, res: Response) {
+        try {
+            const tenantId = req.user!.tenantId;
+            const deliveryId = req.params.id as string;
+            const payments = await deliveryService.getPayments(deliveryId, tenantId, req.user);
+            return res.status(200).json({
+                status: 'success',
+                data: payments,
+            });
+        } catch (err: any) {
+            return res.status(err.message.includes('Access Denied') ? 403 : 404).json({
+                status: 'error',
+                message: err.message || 'Failed to fetch delivery payments',
             });
         }
     }

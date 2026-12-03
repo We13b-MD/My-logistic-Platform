@@ -39,6 +39,10 @@ export const DriverRunSheetModal: React.FC<DriverRunSheetModalProps> = ({
   const totalStops = driverDeliveries.length;
   const completedStops = driverDeliveries.filter((d) => d.status === "DELIVERED").length;
   const totalValue = driverDeliveries.reduce((sum, d) => sum + (d.estimatedPrice || 0), 0);
+  const totalBalanceToCollect = driverDeliveries.reduce((sum, d) => {
+    if (d.paymentMode === "CORPORATE_CREDIT") return sum;
+    return sum + Math.max(0, (d.estimatedPrice || 0) - (d.amountPaid || 0));
+  }, 0);
   const totalKm = driverDeliveries.reduce((sum, d) => sum + (d.distanceKm || 0), 0);
 
   const handlePrint = () => {
@@ -167,8 +171,13 @@ export const DriverRunSheetModal: React.FC<DriverRunSheetModalProps> = ({
               </span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Manifest Fare Value</span>
-              <span className="font-black text-slate-900 text-sm">₦{Math.round(totalValue).toLocaleString()}</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Balance To Collect</span>
+              <span className="font-black text-amber-700 text-sm">
+                ₦{Math.round(totalBalanceToCollect).toLocaleString()}
+              </span>
+              <span className="text-[10px] text-slate-500 block">
+                Total Fares: ₦{Math.round(totalValue).toLocaleString()}
+              </span>
             </div>
           </div>
 
@@ -188,7 +197,7 @@ export const DriverRunSheetModal: React.FC<DriverRunSheetModalProps> = ({
                     <th className="py-2.5 px-3">Tracking ID</th>
                     <th className="py-2.5 px-3">Recipient & Contact</th>
                     <th className="py-2.5 px-3">Dropoff Destination</th>
-                    <th className="py-2.5 px-3 text-right">Fare</th>
+                    <th className="py-2.5 px-3 text-right">Fare / Balance</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
                     <th className="py-2.5 px-3 text-center w-32">Recipient Sign / OTP</th>
                   </tr>
@@ -210,7 +219,16 @@ export const DriverRunSheetModal: React.FC<DriverRunSheetModalProps> = ({
                         </p>
                       </td>
                       <td className="py-2.5 px-3 text-right font-bold text-slate-900">
-                        ₦{Math.round(delivery.estimatedPrice || 0).toLocaleString()}
+                        <div>₦{Math.round(delivery.estimatedPrice || 0).toLocaleString()}</div>
+                        {delivery.paymentMode === "CORPORATE_CREDIT" ? (
+                          <span className="text-[9px] font-bold text-violet-700 uppercase">CREDIT</span>
+                        ) : Math.max(0, (delivery.estimatedPrice || 0) - (delivery.amountPaid || 0)) === 0 ? (
+                          <span className="text-[9px] font-bold text-emerald-700 uppercase">PREPAID / PAID</span>
+                        ) : (
+                          <span className="text-[9px] font-bold text-amber-700 uppercase">
+                            COLLECT ₦{Math.round(Math.max(0, (delivery.estimatedPrice || 0) - (delivery.amountPaid || 0))).toLocaleString()}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <span

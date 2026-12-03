@@ -85,6 +85,52 @@ export class TenantService {
     });
   }
 
+  async getBankDetails(tenantId: string) {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        companyName: true,
+        subdomain: true,
+        bankName: true,
+        bankAccountNumber: true,
+        bankAccountName: true,
+      },
+    });
+    if (!tenant) throw new Error("Tenant not found");
+    return tenant;
+  }
+
+  async updateBankDetails(
+    tenantId: string,
+    data: { bankName?: string; bankAccountNumber?: string; bankAccountName?: string }
+  ) {
+    const bankName = typeof data.bankName === "string" ? data.bankName.trim().slice(0, 100) : "";
+    const bankAccountNumber = typeof data.bankAccountNumber === "string" ? data.bankAccountNumber.trim().slice(0, 30) : "";
+    const bankAccountName = typeof data.bankAccountName === "string" ? data.bankAccountName.trim().slice(0, 120) : "";
+
+    if (bankAccountNumber && !/^[0-9\-\s]{6,30}$/.test(bankAccountNumber)) {
+      throw new Error("Bank account number must contain only digits.");
+    }
+
+    return await prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        bankName: bankName || null,
+        bankAccountNumber: bankAccountNumber || null,
+        bankAccountName: bankAccountName || null,
+      },
+      select: {
+        id: true,
+        companyName: true,
+        subdomain: true,
+        bankName: true,
+        bankAccountNumber: true,
+        bankAccountName: true,
+      },
+    });
+  }
+
   /**
    * List all registered tenants with user, driver, and delivery count.
    */

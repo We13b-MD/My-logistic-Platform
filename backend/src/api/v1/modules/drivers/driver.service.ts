@@ -315,7 +315,15 @@ export class DriverService {
         user: { select: { id: true, email: true } },
         deliveries: {
           where: { status: DeliveryStatus.DELIVERED },
-          select: { id: true, estimatedPrice: true, distanceKm: true, createdAt: true },
+          select: {
+            id: true,
+            estimatedPrice: true,
+            driverCollectedAmount: true,
+            paymentMode: true,
+            amountPaid: true,
+            distanceKm: true,
+            createdAt: true,
+          },
         },
         remittances: {
           orderBy: { createdAt: "desc" },
@@ -328,7 +336,18 @@ export class DriverService {
 
     const driverBreakdowns = drivers.map((driver) => {
       const completedCount = driver.deliveries.length;
-      const totalCollected = driver.deliveries.reduce((sum, d) => sum + (d.estimatedPrice || 0), 0);
+      // Only count actual Cash/POS physically collected by the driver — NEVER prepaid bank transfers
+      // sent directly to the company's bank account. Legacy pre-upgrade PAY_ON_DELIVERY rows with
+      // amountPaid === 0 gracefully fall back to estimatedPrice so historical ledgers remain intact.
+      const totalCollected = driver.deliveries.reduce((sum, d) => {
+        if ((d.driverCollectedAmount || 0) > 0) {
+          return sum + d.driverCollectedAmount;
+        }
+        if (d.paymentMode === "PAY_ON_DELIVERY" && (d.amountPaid || 0) === 0) {
+          return sum + (d.estimatedPrice || 0);
+        }
+        return sum;
+      }, 0);
       const totalRemitted = driver.remittances.reduce((sum, r) => sum + r.amount, 0);
       const pendingBalance = Math.max(0, totalCollected - totalRemitted);
 

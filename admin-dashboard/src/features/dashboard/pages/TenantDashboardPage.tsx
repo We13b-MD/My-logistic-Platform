@@ -7,14 +7,16 @@ import { vehicleApi } from "@/api/vehicle.api";
 import { pricingApi } from "@/api/pricing.api";
 import { trackingApi } from "@/api/tracking.api";
 import { toast } from "sonner";
-import { Delivery, DriverProfile, DashboardMetricsData, Vehicle, VehicleStatus, VehicleType, FleetRemittanceSummary } from "@/types";
+import { Delivery, DriverProfile, DashboardMetricsData, Vehicle, VehicleStatus, VehicleType, FleetRemittanceSummary, TenantBankDetails, PaymentMode } from "@/types";
 import { Icon } from "@iconify/react";
 import { LogistelLogo } from "@/components/LogistelLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WaybillModal } from "@/components/WaybillModal";
 import { DriverRunSheetModal } from "@/components/DriverRunSheetModal";
 import { RecordRemittanceModal } from "@/components/RecordRemittanceModal";
+import { RecordDeliveryPaymentModal } from "@/components/RecordDeliveryPaymentModal";
 import { DeveloperSettingsPanel } from "@/components/DeveloperSettingsPanel";
+import { tenantApi } from "@/api/tenant.api";
 
 
 
@@ -227,11 +229,21 @@ export function TenantDashboardPage() {
 
   // Operational Modals & Remittance Ledger state
   const [waybillDelivery, setWaybillDelivery] = useState<Delivery | null>(null);
+  const [paymentModalDelivery, setPaymentModalDelivery] = useState<Delivery | null>(null);
   const [runSheetOpen, setRunSheetOpen] = useState(false);
   const [runSheetDriverId, setRunSheetDriverId] = useState<string | null>(null);
   const [remittanceModalOpen, setRemittanceModalOpen] = useState(false);
   const [remittanceDriverId, setRemittanceDriverId] = useState<string | null>(null);
   const [remittanceSummary, setRemittanceSummary] = useState<FleetRemittanceSummary | null>(null);
+
+  // Company direct payout bank details (for customer transfers, Waybills & Driver Balance Gate)
+  const [bankDetails, setBankDetails] = useState<TenantBankDetails | null>(null);
+  const [bankForm, setBankForm] = useState({
+    bankName: "",
+    bankAccountNumber: "",
+    bankAccountName: "",
+  });
+  const [savingBankDetails, setSavingBankDetails] = useState(false);
 
   // Dispatch form state
   const [dispatchForm, setDispatchForm] = useState({
@@ -246,6 +258,12 @@ export function TenantDashboardPage() {
     dropoffLatitude: "6.5182",
     dropoffLongitude: "3.3769",
     expectedDeliveryTime: "",
+    agreedPrice: "",
+    paymentMode: "PAY_ON_DELIVERY" as PaymentMode,
+    depositAmount: "",
+    depositMethod: "BANK_TRANSFER" as "BANK_TRANSFER" | "CASH" | "POS",
+    depositReference: "",
+    codItemValue: "",
   });
   const [dispatching, setDispatching] = useState(false);
   const [assigningDeliveryId, setAssigningDeliveryId] = useState<string | null>(null);
@@ -280,6 +298,24 @@ export function TenantDashboardPage() {
         .then((res) => {
           if (res.data?.status === "success") {
             setRemittanceSummary(res.data.data || null);
+          }
+        })
+        .catch(() => {});
+
+      // Fetch company's direct payout bank details for waybills & settings
+      tenantApi
+        .getBankDetails()
+        .then((res) => {
+          if (res.data?.status === "success" && res.data?.data) {
+            const d: TenantBankDetails = res.data.data;
+            setBankDetails(d);
+            if (!isBackground) {
+              setBankForm({
+                bankName: d.bankName || "",
+                bankAccountNumber: d.bankAccountNumber || "",
+                bankAccountName: d.bankAccountName || "",
+              });
+            }
           }
         })
         .catch(() => {});
@@ -485,6 +521,23 @@ export function TenantDashboardPage() {
     }
   };
 
+  // Save company's own bank account for direct customer delivery transfers
+  const handleSaveBankDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingBankDetails(true);
+    try {
+      const res = await tenantApi.updateBankDetails(bankForm);
+      if (res.data?.status === "success") {
+        setBankDetails(res.data.data);
+        toast.success("Company bank details saved! They will now print on Waybills and show to drivers.");
+      }
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Failed to save bank details.");
+    } finally {
+      setSavingBankDetails(false);
+    }
+  };
+
   // Handle Dispatch submit
   const handleDispatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -500,6 +553,13 @@ export function TenantDashboardPage() {
     setDispatching(true);
 
     try {
+      const agreedPriceNum = dispatchForm.agreedPrice ? parseFloat(dispatchForm.agreedPrice) : undefined;
+      const depositAmountNum =
+        dispatchForm.paymentMode === "PART_PAYMENT" && dispatchForm.depositAmount
+          ? parseFloat(dispatchForm.depositAmount)
+          : undefined;
+      const codItemValueNum = dispatchForm.codItemValue ? parseFloat(dispatchForm.codItemValue) : undefined;
+
       const payload = {
         recipientName: dispatchForm.recipientName,
         recipientPhone: dispatchForm.recipientPhone,
@@ -514,6 +574,15 @@ export function TenantDashboardPage() {
         expectedDeliveryTime: dispatchForm.expectedDeliveryTime
           ? new Date(dispatchForm.expectedDeliveryTime).toISOString()
           : undefined,
+        paymentMode: dispatchForm.paymentMode,
+        agreedPrice: agreedPriceNum && agreedPriceNum > 0 ? agreedPriceNum : undefined,
+        depositAmount: depositAmountNum && depositAmountNum > 0 ? depositAmountNum : undefined,
+        depositMethod:
+          dispatchForm.paymentMode === "PART_PAYMENT" || dispatchForm.paymentMode === "PREPAID"
+            ? dispatchForm.depositMethod
+            : undefined,
+        depositReference: dispatchForm.depositReference.trim() || undefined,
+        codItemValue: codItemValueNum && codItemValueNum > 0 ? codItemValueNum : undefined,
       };
 
       const res = await deliveryApi.create(payload);
@@ -531,6 +600,12 @@ export function TenantDashboardPage() {
           dropoffLatitude: "6.5182",
           dropoffLongitude: "3.3769",
           expectedDeliveryTime: "",
+          agreedPrice: "",
+          paymentMode: "PAY_ON_DELIVERY",
+          depositAmount: "",
+          depositMethod: "BANK_TRANSFER",
+          depositReference: "",
+          codItemValue: "",
         });
         fetchData();
         setActiveTab("overview");
@@ -1464,6 +1539,51 @@ export function TenantDashboardPage() {
                               >
                                 {delivery.status}
                               </span>
+
+                              {/* Payment Status Badge & Confirm Bank Alert / Record Payment Action */}
+                              {(() => {
+                                const fare = Math.round(delivery.estimatedPrice || 0);
+                                const paid = Math.round(delivery.amountPaid || 0);
+                                const bal = Math.max(0, fare - paid);
+                                const isCredit = delivery.paymentMode === "CORPORATE_CREDIT";
+                                const isPaid = delivery.paymentStatus === "PAID" || (fare > 0 && bal === 0);
+                                const isPartial = delivery.paymentStatus === "PARTIALLY_PAID" || (paid > 0 && bal > 0);
+                                return (
+                                  <>
+                                    <span
+                                      className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase border ${
+                                        isPaid
+                                          ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+                                          : isCredit
+                                          ? "bg-violet-500/15 text-violet-400 border-violet-500/30"
+                                          : isPartial
+                                          ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                                          : "bg-rose-500/10 text-rose-400 border-rose-500/30"
+                                      }`}
+                                      title={`Fare: ₦${fare.toLocaleString()} | Paid: ₦${paid.toLocaleString()} | Bal: ₦${bal.toLocaleString()}`}
+                                    >
+                                      {isPaid
+                                        ? `PAID ₦${fare.toLocaleString()}`
+                                        : isCredit
+                                        ? `CREDIT ₦${fare.toLocaleString()}`
+                                        : isPartial
+                                        ? `PARTIAL • BAL ₦${bal.toLocaleString()}`
+                                        : `BAL ₦${bal.toLocaleString()}`}
+                                    </span>
+
+                                    {delivery.status !== "CANCELLED" && (!isPaid || isCredit) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setPaymentModalDelivery(delivery)}
+                                        className="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded flex items-center gap-1 transition-all cursor-pointer"
+                                      >
+                                        <Icon icon="solar:wallet-money-bold-duotone" className="text-[12px]" />
+                                        {isPartial ? "Confirm Balance" : "Record Payment"}
+                                      </button>
+                                    )}
+                                  </>
+                                );
+                              })()}
 
                               {(delivery.proofOfDeliveryPhotoUrl || delivery.signaturePhotoUrl || delivery.status === "DELIVERED") && (
                                 <button
@@ -2748,6 +2868,145 @@ export function TenantDashboardPage() {
                   </div>
                 </div>
 
+                {/* Payment Terms & Flexible Part-Payment Section (Direct to Courier) */}
+                <div className="rounded-xl border border-teal-500/25 bg-teal-500/5 p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Icon icon="solar:wallet-money-bold-duotone" className="text-xl text-teal-500 dark:text-teal-400" />
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface">
+                          Fare & Payment Terms (Direct to Your Company)
+                        </h3>
+                        <p className="text-[11px] text-on-surface-variant">
+                          Set a negotiated fare or leave blank to auto-calculate. Supports Prepaid, flexible Part-Payment (any deposit), Pay on Delivery, or Corporate Credit.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase text-on-surface-variant block" htmlFor="agreedPrice">
+                        Agreed Fare (₦) <span className="font-normal normal-case">(Optional override)</span>
+                      </label>
+                      <input
+                        id="agreedPrice"
+                        type="number"
+                        min="1"
+                        step="any"
+                        value={dispatchForm.agreedPrice}
+                        onChange={(e) => setDispatchForm((p) => ({ ...p, agreedPrice: e.target.value }))}
+                        placeholder="Leave blank for auto-rate"
+                        className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm font-bold text-on-surface focus:border-primary outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase text-on-surface-variant block" htmlFor="paymentMode">
+                        Payment Mode
+                      </label>
+                      <select
+                        id="paymentMode"
+                        value={dispatchForm.paymentMode}
+                        onChange={(e) => setDispatchForm((p) => ({ ...p, paymentMode: e.target.value as PaymentMode }))}
+                        className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm font-semibold text-on-surface focus:border-primary outline-none"
+                      >
+                        <option value="PAY_ON_DELIVERY">Pay on Delivery (100% at Dropoff)</option>
+                        <option value="PART_PAYMENT">Part-Payment (Custom Deposit + Balance)</option>
+                        <option value="PREPAID">Prepaid (100% Paid Upfront)</option>
+                        <option value="CORPORATE_CREDIT">Corporate Credit (Monthly Statement)</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase text-on-surface-variant block" htmlFor="codItemValue">
+                        Vendor COD Goods Value (₦) <span className="font-normal normal-case">(Optional)</span>
+                      </label>
+                      <input
+                        id="codItemValue"
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={dispatchForm.codItemValue}
+                        onChange={(e) => setDispatchForm((p) => ({ ...p, codItemValue: e.target.value }))}
+                        placeholder="0 (separate from delivery fare)"
+                        className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm text-on-surface focus:border-primary outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {(dispatchForm.paymentMode === "PART_PAYMENT" || dispatchForm.paymentMode === "PREPAID") && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-white/10">
+                      {dispatchForm.paymentMode === "PART_PAYMENT" && (
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold uppercase text-on-surface-variant block" htmlFor="depositAmount">
+                            Deposit Paid Now (₦) — Any Amount
+                          </label>
+                          <input
+                            id="depositAmount"
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={dispatchForm.depositAmount}
+                            onChange={(e) => setDispatchForm((p) => ({ ...p, depositAmount: e.target.value }))}
+                            placeholder="e.g. 1500, 25000, 140000"
+                            className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm font-bold text-on-surface focus:border-primary outline-none"
+                          />
+                          {Number(dispatchForm.agreedPrice) > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {[50, 60, 70].map((pct) => (
+                                <button
+                                  key={pct}
+                                  type="button"
+                                  onClick={() =>
+                                    setDispatchForm((p) => ({
+                                      ...p,
+                                      depositAmount: String(Math.round((Number(p.agreedPrice) * pct) / 100)),
+                                    }))
+                                  }
+                                  className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-500/30 text-[10px] font-bold text-teal-500 dark:text-teal-300 hover:bg-teal-500/25 cursor-pointer"
+                                >
+                                  {pct}%
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase text-on-surface-variant block" htmlFor="depositMethod">
+                          Upfront Payment Channel
+                        </label>
+                        <select
+                          id="depositMethod"
+                          value={dispatchForm.depositMethod}
+                          onChange={(e) => setDispatchForm((p) => ({ ...p, depositMethod: e.target.value as any }))}
+                          className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm text-on-surface focus:border-primary outline-none"
+                        >
+                          <option value="BANK_TRANSFER">Bank Transfer (Company Account)</option>
+                          <option value="CASH">Cash at Office</option>
+                          <option value="POS">POS Terminal</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase text-on-surface-variant block" htmlFor="depositReference">
+                          Transfer Ref / Alert Note <span className="font-normal normal-case">(Optional)</span>
+                        </label>
+                        <input
+                          id="depositReference"
+                          type="text"
+                          value={dispatchForm.depositReference}
+                          onChange={(e) => setDispatchForm((p) => ({ ...p, depositReference: e.target.value }))}
+                          placeholder="e.g. Moniepoint alert ref"
+                          className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm text-on-surface focus:border-primary outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex justify-end pt-4 border-t border-slate-800">
                   {dispatching ? (
                     <button
@@ -2778,6 +3037,76 @@ export function TenantDashboardPage() {
           {/* TAB 6: BILLING & SUBSCRIPTION PLAN */}
           {activeTab === "billing" && (
             <div className="space-y-8">
+              {/* Company Direct Bank Account (For End-Customer Delivery Transfers) */}
+              <form
+                onSubmit={handleSaveBankDetails}
+                className="glass-panel border border-emerald-500/25 bg-emerald-500/5 p-6 rounded-2xl space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <Icon icon="solar:buildings-2-bold-duotone" className="text-3xl text-emerald-500 dark:text-emerald-400 shrink-0" />
+                    <div>
+                      <h2 className="font-headline-md text-base font-bold text-on-surface">
+                        Your Company Bank Account (Direct Customer Delivery Transfers)
+                      </h2>
+                      <p className="text-xs text-on-surface-variant max-w-2xl mt-0.5">
+                        Customers transfer delivery deposits &amp; balances <strong>directly to your own bank / Moniepoint / OPay account</strong> — Logistel never holds your customers' delivery money. These details print on your Waybills and display on your drivers' Balance Gate screen.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant block">
+                      Bank Name
+                    </label>
+                    <input
+                      type="text"
+                      value={bankForm.bankName}
+                      onChange={(e) => setBankForm((p) => ({ ...p, bankName: e.target.value }))}
+                      placeholder="e.g. Moniepoint MFB / GTBank / OPay"
+                      className="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm text-on-surface focus:border-emerald-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant block">
+                      Account Number
+                    </label>
+                    <input
+                      type="text"
+                      value={bankForm.bankAccountNumber}
+                      onChange={(e) => setBankForm((p) => ({ ...p, bankAccountNumber: e.target.value }))}
+                      placeholder="e.g. 8123456789"
+                      className="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-on-surface focus:border-emerald-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant block">
+                      Account Name
+                    </label>
+                    <input
+                      type="text"
+                      value={bankForm.bankAccountName}
+                      onChange={(e) => setBankForm((p) => ({ ...p, bankAccountName: e.target.value }))}
+                      placeholder="e.g. Swift Logistics Enterprises"
+                      className="w-full bg-surface-container-lowest border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm text-on-surface focus:border-emerald-500 outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingBankDetails}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shadow-sm disabled:opacity-60 cursor-pointer"
+                  >
+                    <Icon icon={savingBankDetails ? "lucide:loader-2" : "solar:diskette-bold"} className={savingBankDetails ? "animate-spin" : ""} />
+                    {savingBankDetails ? "Saving..." : "Save Company Payout Account"}
+                  </button>
+                </div>
+              </form>
+
               {/* Subscription Status Board */}
               <div className="glass-panel border-white/5 p-6 rounded-2xl grid grid-cols-1 md:grid-cols-3 gap-6 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl pointer-events-none" />
@@ -3147,7 +3476,17 @@ export function TenantDashboardPage() {
               delivery={waybillDelivery}
               companyName={user?.tenant?.companyName}
               subdomain={user?.tenant?.subdomain}
+              bankDetails={bankDetails}
               onClose={() => setWaybillDelivery(null)}
+            />
+          )}
+
+          {/* Record Delivery Deposit / Confirm Bank Alert Modal */}
+          {paymentModalDelivery && (
+            <RecordDeliveryPaymentModal
+              delivery={paymentModalDelivery}
+              onSuccess={() => fetchData(true)}
+              onClose={() => setPaymentModalDelivery(null)}
             />
           )}
 

@@ -24,7 +24,22 @@ export const createDeliverySchema =
         recipientEmail: z.string().email("Invalid recipient email address").optional().or(z.literal("")),
         expectedDeliveryTime: z.string().optional(),
         vehicleType: z.enum(["BIKE", "CAR", "VAN", "TRUCK"]).optional(),
+        paymentMode: z.enum(["PREPAID", "PART_PAYMENT", "PAY_ON_DELIVERY", "CORPORATE_CREDIT"]).optional(),
+        agreedPrice: z.coerce.number().positive("Agreed fare must be greater than 0").max(100_000_000).optional(),
+        depositAmount: z.coerce.number().min(0, "Deposit cannot be negative").max(100_000_000).optional(),
+        depositMethod: z.enum(["BANK_TRANSFER", "CASH", "POS"]).optional(),
+        depositReference: z.string().trim().max(120).optional(),
+        codItemValue: z.coerce.number().min(0, "COD item value cannot be negative").max(100_000_000).optional(),
     });
+
+export const recordDeliveryPaymentSchema = z.object({
+    amount: z.coerce.number().positive("Payment amount must be greater than 0").max(100_000_000),
+    method: z.enum(["BANK_TRANSFER", "CASH", "POS"]).default("BANK_TRANSFER"),
+    collectedBy: z.enum(["COMPANY_DIRECT", "DRIVER"]).optional(),
+    stage: z.enum(["DEPOSIT", "BALANCE", "FULL"]).optional(),
+    reference: z.string().trim().max(120).optional(),
+    notes: z.string().trim().max(300).optional(),
+});
 
 export const updateStatusSchema = z.object({
     status: z.nativeEnum(DeliveryStatus),
@@ -63,6 +78,19 @@ export const validateUpdateStatus = (req: any, res: any, next: any) => {
     req.body = result.data;
     next();
 }
+
+export const validateRecordDeliveryPayment = (req: any, res: any, next: any) => {
+    const result = recordDeliveryPaymentSchema.safeParse(req.body);
+    if (!result.success) {
+        return res.status(400).json({
+            status: "error",
+            message: result.error.errors[0]?.message || "Invalid payment data",
+            errors: result.error.errors,
+        });
+    }
+    req.body = result.data;
+    next();
+};
 
 
 

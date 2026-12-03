@@ -75,6 +75,45 @@ export class TenantController {
     }
   }
 
+  async getBankDetails(req: Request, res: Response): Promise<void> {
+    try {
+      const tenantId = req.user?.tenantId;
+      if (!tenantId) {
+        res.status(401).json({ status: "error", message: "Unauthorized" });
+        return;
+      }
+      const details = await tenantService.getBankDetails(tenantId);
+      res.status(200).json({ status: "success", data: details });
+    } catch (error: any) {
+      console.error("Get bank details error:", error);
+      res.status(500).json({ status: "error", message: "Failed to load company bank details." });
+    }
+  }
+
+  async updateBankDetails(req: Request, res: Response): Promise<void> {
+    try {
+      const tenantId = req.user?.tenantId;
+      if (!tenantId) {
+        res.status(401).json({ status: "error", message: "Unauthorized" });
+        return;
+      }
+      const { bankName, bankAccountNumber, bankAccountName } = req.body || {};
+      const updated = await tenantService.updateBankDetails(tenantId, {
+        bankName,
+        bankAccountNumber,
+        bankAccountName,
+      });
+      res.status(200).json({
+        status: "success",
+        message: "Company bank payout details saved successfully.",
+        data: updated,
+      });
+    } catch (error: any) {
+      console.error("Update bank details error:", error);
+      res.status(400).json({ status: "error", message: error.message || "Failed to save bank details." });
+    }
+  }
+
   async listAll(req: Request, res: Response): Promise<void> {
     try {
       const tenants = await tenantService.listAllTenants();

@@ -38,6 +38,33 @@ export interface AuthUser {
   tenant?: Tenant;
 }
 
+export type PaymentMode = 'PREPAID' | 'PART_PAYMENT' | 'PAY_ON_DELIVERY' | 'CORPORATE_CREDIT';
+export type PaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+
+export interface TenantBankDetails {
+  id: string;
+  companyName: string;
+  subdomain: string;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountName?: string | null;
+}
+
+export interface DeliveryPaymentRecord {
+  id: string;
+  tenantId: string;
+  deliveryId: string;
+  amount: number;
+  method: 'BANK_TRANSFER' | 'CASH' | 'POS' | string;
+  collectedBy: 'COMPANY_DIRECT' | 'DRIVER' | string;
+  stage: 'DEPOSIT' | 'BALANCE' | 'FULL' | string;
+  reference?: string | null;
+  notes?: string | null;
+  recordedBy?: string | null;
+  driverId?: string | null;
+  createdAt: string;
+}
+
 export interface Tenant {
   id: string;
   companyName: string;
@@ -45,6 +72,9 @@ export interface Tenant {
   logoUrl?: string;
   isActive: boolean;
   industry: Industry;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountName?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +120,12 @@ export interface Delivery {
   recipientEmail?: string | null;
   distanceKm?: number | null;
   estimatedPrice?: number | null;
+  paymentMode?: PaymentMode;
+  paymentStatus?: PaymentStatus;
+  amountPaid?: number;
+  driverCollectedAmount?: number;
+  codItemValue?: number;
+  payments?: DeliveryPaymentRecord[];
   createdAt: string;
   updatedAt: string;
   sender?: { email: string };

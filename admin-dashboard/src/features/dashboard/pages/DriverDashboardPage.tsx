@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { driverApi } from "@/api/driver.api";
 import { deliveryApi } from "@/api/delivery.api";
+import { tenantApi } from "@/api/tenant.api";
 import { toast } from "sonner";
-import { Delivery, DriverProfile } from "@/types";
+import { Delivery, DriverProfile, TenantBankDetails } from "@/types";
 import { SignatureCanvas } from "@/components/SignatureCanvas";
 import { Icon } from "@iconify/react";
 import { LogistelLogo } from "@/components/LogistelLogo";
@@ -123,6 +124,19 @@ export function DriverDashboardPage() {
 
   // Online GPS Queue States
   const [isOnline, setIsOnline] = useState(false);
+  const [companyBankDetails, setCompanyBankDetails] = useState<TenantBankDetails | null>(null);
+  const [collectingBalance, setCollectingBalance] = useState(false);
+
+  useEffect(() => {
+    tenantApi
+      .getBankDetails()
+      .then((res) => {
+        if (res.data?.status === "success" && res.data?.data) {
+          setCompanyBankDetails(res.data.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [togglingOnline, setTogglingOnline] = useState(false);
 
   // Fuel & Telematics State
@@ -1568,37 +1582,144 @@ export function DriverDashboardPage() {
                   </button>
                 )}
 
-                {activeDelivery.status === "IN_TRANSIT" && (
-                  <div className="space-y-3 bg-slate-50 dark:bg-surface-container-low p-4 rounded-xl border border-slate-200 dark:border-white/5">
-                    <div className="space-y-1">
-                      <label className="text-[10px] text-teal-700 dark:text-teal-400 font-bold uppercase tracking-wider block" htmlFor="otp">
-                        RECIPIENT CONFIRMATION OTP
-                      </label>
-                      <span className="text-[10px] text-slate-600 dark:text-slate-400 block pb-1">
-                        Collect the 6-digit confirmation pin from the recipient to deliver packages.
-                      </span>
-                      <input
-                        className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-4 py-2.5 font-mono text-center text-lg tracking-widest text-slate-900 dark:text-white font-bold focus:border-teal-600 outline-none transition-all"
-                        id="otp"
-                        maxLength={6}
-                        onChange={(e) => setOtpInput(e.target.value)}
-                        placeholder="0 0 0 0 0 0"
-                        required
-                        type="text"
-                        value={otpInput}
-                      />
-                    </div>
+                {activeDelivery.status === "IN_TRANSIT" && (() => {
+                  const totalFare = Math.round(activeDelivery.estimatedPrice || 0);
+                  const amountPaid = Math.round(activeDelivery.amountPaid || 0);
+                  const balanceDue = Math.max(0, totalFare - amountPaid);
+                  const isCredit = activeDelivery.paymentMode === "CORPORATE_CREDIT";
+                  const balanceBlocked = !isCredit && balanceDue > 0;
+                  const codGoods = Math.round(activeDelivery.codItemValue || 0);
 
-                    <button
-                      disabled={updatingStatus}
-                      onClick={() => handleStatusChange("DELIVERED")}
-                      className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md border border-teal-700 cursor-pointer disabled:opacity-50"
-                    >
-                      {updatingStatus && <Icon icon="lucide:loader-2" className="animate-spin text-[16px]" />}
-                      Submit OTP & Complete Delivery
-                    </button>
-                  </div>
-                )}
+                  const handleDriverCollect = async (method: "CASH" | "POS") => {
+                    if (!balanceDue) return;
+                    setCollectingBalance(true);
+                    try {
+                      await deliveryApi.recordPayment(activeDelivery.id, {
+                        amount: balanceDue,
+                        method,
+                        notes: `Collected by driver on-site via ${method}`,
+                      });
+                      toast.success(`Recorded ₦${balanceDue.toLocaleString()} (${method}). Handover unlocked!`);
+                      if (driverProfile?.id) {
+                        await fetchDeliveries(driverProfile.id);
+                      }
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.message || "Failed to record balance collection.");
+                    } finally {
+                      setCollectingBalance(false);
+                    }
+                  };
+
+                  return (
+                    <div className="space-y-3 bg-slate-50 dark:bg-surface-container-low p-4 rounded-xl border border-slate-200 dark:border-white/5">
+                      {/* Nigerian Balance Gate Banner */}
+                      {balanceBlocked ? (
+                        <div className="rounded-xl border-2 border-amber-500/70 bg-amber-50 dark:bg-amber-950/40 p-3.5 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 block">
+                                ⚠️ DO NOT RELEASE CARGO — BALANCE DUE
+                              </span>
+                              <p className="text-xl font-black text-amber-950 dark:text-amber-100 mt-0.5">
+                                ₦{balanceDue.toLocaleString()}
+                              </p>
+                              <p className="text-[11px] text-amber-800 dark:text-amber-200/80">
+                                Total Fare: ₦{totalFare.toLocaleString()} • Paid So Far: ₦{amountPaid.toLocaleString()}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => driverProfile?.id && fetchDeliveries(driverProfile.id)}
+                              className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-400/50 text-[10px] font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 cursor-pointer shrink-0"
+                            >
+                              Check Bank Alert
+                            </button>
+                          </div>
+
+                          {companyBankDetails?.bankAccountNumber && (
+                            <div className="rounded-lg bg-white/90 dark:bg-slate-950/80 border border-amber-300/60 dark:border-amber-700/50 p-2.5 text-[11px]">
+                              <span className="text-[9px] uppercase font-bold text-slate-500 block">
+                                Official Company Bank Transfer Account (Show Customer)
+                              </span>
+                              <p className="font-bold text-slate-900 dark:text-white mt-0.5">
+                                {companyBankDetails.bankName} •{" "}
+                                <span className="font-mono text-teal-700 dark:text-teal-300">
+                                  {companyBankDetails.bankAccountNumber}
+                                </span>
+                              </p>
+                              <p className="text-slate-600 dark:text-slate-400">{companyBankDetails.bankAccountName}</p>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={collectingBalance}
+                              onClick={() => handleDriverCollect("CASH")}
+                              className="py-2 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {collectingBalance ? "Saving..." : `Collected Cash (₦${balanceDue.toLocaleString()})`}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={collectingBalance}
+                              onClick={() => handleDriverCollect("POS")}
+                              className="py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {collectingBalance ? "Saving..." : `Collected POS (₦${balanceDue.toLocaleString()})`}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-700/40 px-3 py-2 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                          <Icon icon="solar:check-circle-bold" className="text-base shrink-0" />
+                          <span>
+                            {isCredit
+                              ? "Corporate Credit Order — No fare collection required. Safe to collect OTP."
+                              : "Fare Paid in Full — Safe to collect OTP & hand over cargo."}
+                          </span>
+                        </div>
+                      )}
+
+                      {codGoods > 0 && (
+                        <div className="rounded-lg bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-700/40 px-3 py-2 text-[11px] font-bold text-sky-900 dark:text-sky-200">
+                          📦 Vendor COD Goods Value to Collect Separately: ₦{codGoods.toLocaleString()}
+                        </div>
+                      )}
+
+                      <div className="space-y-1">
+                        <label className="text-[10px] text-teal-700 dark:text-teal-400 font-bold uppercase tracking-wider block" htmlFor="otp">
+                          RECIPIENT CONFIRMATION OTP
+                        </label>
+                        <span className="text-[10px] text-slate-600 dark:text-slate-400 block pb-1">
+                          Collect the 6-digit confirmation pin from the recipient to deliver packages.
+                        </span>
+                        <input
+                          className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-4 py-2.5 font-mono text-center text-lg tracking-widest text-slate-900 dark:text-white font-bold focus:border-teal-600 outline-none transition-all disabled:opacity-50"
+                          id="otp"
+                          maxLength={6}
+                          disabled={balanceBlocked}
+                          onChange={(e) => setOtpInput(e.target.value)}
+                          placeholder={balanceBlocked ? "CLEAR BALANCE FIRST" : "0 0 0 0 0 0"}
+                          required
+                          type="text"
+                          value={otpInput}
+                        />
+                      </div>
+
+                      <button
+                        disabled={updatingStatus || balanceBlocked}
+                        onClick={() => handleStatusChange("DELIVERED")}
+                        className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md border border-teal-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {updatingStatus && <Icon icon="lucide:loader-2" className="animate-spin text-[16px]" />}
+                        {balanceBlocked
+                          ? `Clear ₦${balanceDue.toLocaleString()} Balance to Unlock Handover`
+                          : "Submit OTP & Complete Delivery"}
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>

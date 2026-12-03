@@ -10,6 +10,18 @@ export const deliveryApi = {
   getAvailable: () => apiClient.get('/deliveries/available'),
   claim: (id: string) => apiClient.post(`/deliveries/${id}/claim`),
   assignDriver: (deliveryId: string, driverId: string) => apiClient.post(`/deliveries/${deliveryId}/assign`, { driverId }),
+  recordPayment: (
+    deliveryId: string,
+    data: {
+      amount: number;
+      method: 'BANK_TRANSFER' | 'CASH' | 'POS';
+      collectedBy?: 'COMPANY_DIRECT' | 'DRIVER';
+      stage?: 'DEPOSIT' | 'BALANCE' | 'FULL';
+      reference?: string;
+      notes?: string;
+    }
+  ) => apiClient.post(`/deliveries/${deliveryId}/payments`, data),
+  getPayments: (deliveryId: string) => apiClient.get(`/deliveries/${deliveryId}/payments`),
 };
 
 
