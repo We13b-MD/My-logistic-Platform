@@ -71,7 +71,7 @@ export class TrackingRepository{
     async getDriverProfileId(userId: string){
         return prisma.driverProfile.findUnique({
             where: {userId},
-            select: {id :true}
+            select: {id :true, lastLatitude: true, lastLongitude: true}
         });
     }
 
@@ -95,7 +95,7 @@ export class TrackingRepository{
             where: {
                 driverId: driverProfileId,
                 status: {
-                    in: ["ASSIGNED", "PICKED_UP" ],
+                    in: ["ASSIGNED", "PICKED_UP", "IN_TRANSIT"],
                 }
             },
 
@@ -112,8 +112,6 @@ export class TrackingRepository{
     /**
      * saveBreadcrumb
      * Inserts a single, permanent GPS point for a driver+delivery pair.
-     * Called on EVERY driver_location_update socket event.
-     * Rows are NEVER overwritten — this is an append-only audit trail.
      */
     async saveBreadcrumb(
         driverProfileId: string,
@@ -127,8 +125,28 @@ export class TrackingRepository{
                 deliveryId: deliveryId,
                 latitude,
                 longitude,
-                // recordedAt defaults to now() in the database
             },
+        });
+    }
+
+    /**
+     * saveBreadcrumbsBatch
+     * Inserts GPS breadcrumbs across all active deliveries for a driver in 1 single SQL batch.
+     */
+    async saveBreadcrumbsBatch(
+        driverProfileId: string,
+        deliveryIds: string[],
+        latitude: number,
+        longitude: number
+    ) {
+        if (deliveryIds.length === 0) return;
+        return prisma.locationBreadcrumb.createMany({
+            data: deliveryIds.map((deliveryId) => ({
+                driverId: driverProfileId,
+                deliveryId,
+                latitude,
+                longitude,
+            })),
         });
     }
 
@@ -164,7 +182,7 @@ export class TrackingRepository{
 
         if (!delivery) return null;
 
-        const breadcrumbs = await prisma.locationBreadcrumb.findMany({
+        const allBreadcrumbs = await prisma.locationBreadcrumb.findMany({
             where: { deliveryId },
             orderBy: { recordedAt: 'asc' }, // oldest first → draws trail in correct direction
             select: {
@@ -174,6 +192,17 @@ export class TrackingRepository{
                 recordedAt: true,
             },
         });
+
+        // Downsample very long trails (> 500 points) evenly while always preserving first & last points
+        // so the dispatcher's Leaflet radar stays fast even on multi-hour interstate trips.
+        const MAX_MAP_POINTS = 500;
+        let breadcrumbs = allBreadcrumbs;
+        if (allBreadcrumbs.length > MAX_MAP_POINTS) {
+            const step = (allBreadcrumbs.length - 1) / (MAX_MAP_POINTS - 1);
+            breadcrumbs = Array.from({ length: MAX_MAP_POINTS }, (_, idx) =>
+                allBreadcrumbs[Math.min(allBreadcrumbs.length - 1, Math.round(idx * step))]
+            );
+        }
 
         return { delivery, breadcrumbs };
     }

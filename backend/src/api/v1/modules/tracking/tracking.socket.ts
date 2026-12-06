@@ -12,6 +12,18 @@ interface AuthenticatedSocket extends Socket {
 
 const JWT_SECRET = process.env.JWT_SECRET || "fallback_secret";
 const repository = new TrackingRepository();
+const MIN_SOCKET_BREADCRUMB_MOVE_METERS = 25;
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371e3;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
 
 export function initTrackingSocket(io: Server) {
   // 1. Socket.io Authentication Middleware
@@ -113,7 +125,7 @@ export function initTrackingSocket(io: Server) {
 
         // 2. Broadcast to rooms of active deliveries assigned to this driver
         const activeDeliveries = await repository.getActiveDeliveriesForDriver(driverProfile.id);
-        
+
         for (const delivery of activeDeliveries) {
           io.to(`delivery:${delivery.id}`).emit("delivery_location_changed", {
             deliveryId: delivery.id,
@@ -122,14 +134,24 @@ export function initTrackingSocket(io: Server) {
             longitude,
             updatedAt: eventData.updatedAt,
           });
+        }
 
-          // Save a permanent breadcrumb for every active delivery.
-          // This is the cargo diversion audit trail — rows are never overwritten.
-          // Silent failure: if breadcrumb save fails, it must NOT interrupt
-          // the live location broadcast to customers.
-          repository.saveBreadcrumb(driverProfile.id, delivery.id, latitude, longitude)
+        // Save breadcrumbs in 1 batch ONLY if driver actually moved >= 25m (prevents DB bloat when stationary)
+        const hasPrevFix = driverProfile.lastLatitude !== null && driverProfile.lastLongitude !== null;
+        const movedMeters = hasPrevFix
+          ? haversineMeters(driverProfile.lastLatitude!, driverProfile.lastLongitude!, latitude, longitude)
+          : Infinity;
+
+        if (activeDeliveries.length > 0 && movedMeters >= MIN_SOCKET_BREADCRUMB_MOVE_METERS) {
+          repository
+            .saveBreadcrumbsBatch(
+              driverProfile.id,
+              activeDeliveries.map((d) => d.id),
+              latitude,
+              longitude
+            )
             .catch((err: Error) => {
-              console.error(`[Breadcrumb] Failed to save GPS point for delivery ${delivery.id}:`, err.message);
+              console.error(`[Breadcrumb] Failed to batch-save GPS points:`, err.message);
             });
         }
 

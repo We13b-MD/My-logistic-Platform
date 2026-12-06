@@ -1,6 +1,20 @@
 import { prisma } from "../../../../config/prisma";
 import { Prisma, DeliveryStatus } from "@prisma/client";
 
+const MIN_BREADCRUMB_MOVE_METERS = 25;
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371e3;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
 export class DriverService {
   /**
    * Create a new driver profile linked to a user.
@@ -144,29 +158,39 @@ export class DriverService {
       },
     });
 
-    // If coordinates provided, record breadcrumb for any active deliveries currently in progress
+    // Only insert breadcrumb rows if coordinates were supplied AND driver actually moved >= 25m
+    // (or had no previous fix). Prevents filling Postgres with duplicate rows when parked or in traffic.
     if (latitude !== undefined && longitude !== undefined) {
-      try {
-        const activeDeliveries = await prisma.delivery.findMany({
-          where: {
-            driverId: profile.id,
-            status: { in: [DeliveryStatus.ASSIGNED, DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT] }
-          },
-          select: { id: true }
-        });
+      const hasPrevFix = profile.lastLatitude !== null && profile.lastLongitude !== null;
+      const movedMeters = hasPrevFix
+        ? haversineMeters(profile.lastLatitude!, profile.lastLongitude!, latitude, longitude)
+        : Infinity;
 
-        for (const d of activeDeliveries) {
-          await prisma.locationBreadcrumb.create({
-            data: {
+      if (movedMeters >= MIN_BREADCRUMB_MOVE_METERS) {
+        try {
+          const activeDeliveries = await prisma.delivery.findMany({
+            where: {
               driverId: profile.id,
-              deliveryId: d.id,
-              latitude,
-              longitude,
-            }
-          }).catch((err) => console.warn(`[Breadcrumb] Failed to record point for delivery ${d.id}:`, err.message));
+              status: { in: [DeliveryStatus.ASSIGNED, DeliveryStatus.PICKED_UP, DeliveryStatus.IN_TRANSIT] },
+            },
+            select: { id: true },
+          });
+
+          if (activeDeliveries.length > 0) {
+            await prisma.locationBreadcrumb
+              .createMany({
+                data: activeDeliveries.map((d) => ({
+                  driverId: profile.id,
+                  deliveryId: d.id,
+                  latitude,
+                  longitude,
+                })),
+              })
+              .catch((err) => console.warn("[Breadcrumb] Batch insert failed:", err.message));
+          }
+        } catch (err: any) {
+          console.warn("[Breadcrumb] Active deliveries lookup failed:", err.message);
         }
-      } catch (err: any) {
-        console.warn("[Breadcrumb] Active deliveries lookup failed:", err.message);
       }
     }
 

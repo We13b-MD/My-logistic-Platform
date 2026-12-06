@@ -505,8 +505,15 @@ export function DriverDashboardPage() {
   useEffect(() => {
     let watchId: number | null = null;
     let heartbeatInterval: any = null;
+    let lastPushedAt = 0;
+    const MIN_SERVER_PUSH_INTERVAL_MS = 15_000; // Local UI updates every second; backend synced every 15s
 
-    const pushLocation = async (lat: number, lng: number) => {
+    const pushLocation = async (lat: number, lng: number, force = false) => {
+      const now = Date.now();
+      if (!force && now - lastPushedAt < MIN_SERVER_PUSH_INTERVAL_MS) {
+        return;
+      }
+      lastPushedAt = now;
       try {
         await driverApi.toggleOnlineStatus({
           isOnline: true,
@@ -525,7 +532,7 @@ export function DriverDashboardPage() {
           setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
           setGpsAccuracy(Math.round(pos.coords.accuracy));
           setGpsError(null);
-          pushLocation(pos.coords.latitude, pos.coords.longitude);
+          pushLocation(pos.coords.latitude, pos.coords.longitude, true);
         },
         (err) => {
           console.warn("[Telemetry] Fast fix warning:", err.message);
@@ -533,7 +540,7 @@ export function DriverDashboardPage() {
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
       );
 
-      // 2. High-Accuracy Satellite Watcher (Refines to 5m as carrier moves outside)
+      // 2. High-Accuracy Satellite Watcher (Smooth 1s local UI + throttled 15s server push)
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
           setLiveCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
@@ -552,7 +559,7 @@ export function DriverDashboardPage() {
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
       );
 
-      // 3. High-Frequency Continuous Heartbeat Ping
+      // 3. Fallback Continuous Heartbeat Ping (every 15s — keeps 2-min Watchdog Sentinel green without flooding server)
       heartbeatInterval = setInterval(() => {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
@@ -566,7 +573,7 @@ export function DriverDashboardPage() {
           },
           { enableHighAccuracy: true, timeout: 8000 }
         );
-      }, 4000);
+      }, MIN_SERVER_PUSH_INTERVAL_MS);
     } else {
       setGpsError("Geolocation is not supported by your mobile browser.");
     }

@@ -9,6 +9,7 @@ import { publicApiRouter } from "./src/api/v1/modules/developer/public.routes";
 import { errorHandler } from './src/api/v1/middlewares/error.middleware';
 import { initTrackingSocket } from './src/api/v1/modules/tracking/tracking.socket';
 import './src/api/v1/modules/deliveries/delivery.worker';
+import { prisma } from './src/config/prisma';
 
 import path from 'path';
 
@@ -90,3 +91,21 @@ if (renderUrl) {
 server.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
 });
+
+// Daily GPS Breadcrumb Retention Cleanup (prevents Postgres disk bloat on small VPS droplets)
+const BREADCRUMB_RETENTION_DAYS = Math.max(7, Number(process.env.BREADCRUMB_RETENTION_DAYS || 45));
+const pruneOldBreadcrumbs = async () => {
+  try {
+    const cutoff = new Date(Date.now() - BREADCRUMB_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const { count } = await prisma.locationBreadcrumb.deleteMany({
+      where: { recordedAt: { lt: cutoff } },
+    });
+    if (count > 0) {
+      console.log(`[Maintenance] Pruned ${count} GPS breadcrumbs older than ${BREADCRUMB_RETENTION_DAYS} days.`);
+    }
+  } catch (err: any) {
+    console.warn(`[Maintenance] Breadcrumb retention cleanup skipped: ${err?.message || err}`);
+  }
+};
+setTimeout(pruneOldBreadcrumbs, 60 * 1000);
+setInterval(pruneOldBreadcrumbs, 24 * 60 * 60 * 1000);
