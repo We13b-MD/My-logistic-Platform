@@ -144,25 +144,35 @@ export function LoginPage() {
       }
     } catch (error: any) {
       console.error("Login submission error details:", error);
+      const status = error.response?.status;
       const resData = error.response?.data;
 
-      if (resData?.message) {
-        const msg = resData.message.toLowerCase();
+      if (status && status >= 500) {
+        setGeneralError("We're having trouble signing you in right now. Please try again in a moment.");
+      } else if (resData?.message) {
+        const msg = String(resData.message).toLowerCase();
 
-        // 4. Secure Database Masking (Do not leak system driver details)
+        // 4. Secure Error Masking (Never display raw database/system details to end users)
         if (
           msg.includes("prisma") ||
           msg.includes("database") ||
+          msg.includes("column") ||
+          msg.includes("does not exist") ||
+          msg.includes("invocation") ||
           msg.includes("connect") ||
           msg.includes("pooler") ||
-          msg.includes("econnrefused")
+          msg.includes("econnrefused") ||
+          msg.includes("etimedout") ||
+          msg.includes("sql") ||
+          msg.includes("internal") ||
+          msg.length > 180
         ) {
-          setGeneralError("Authentication service is temporarily offline due to database issues. Please try again later.");
+          setGeneralError("We're having trouble signing you in right now. Please try again in a moment.");
         } else {
           setGeneralError(resData.message);
         }
       } else {
-        setGeneralError("Failed to connect to the authentication server. Please check your network and try again.");
+        setGeneralError("Unable to reach the server. Please check your connection and try again.");
       }
       toast.error("Login failed.");
 
@@ -204,11 +214,11 @@ export function LoginPage() {
             <div
               ref={errorAlertRef}
               tabIndex={-1}
-              className="flex items-center gap-2.5 text-rose-300 bg-rose-500/10 p-3 mb-4 rounded-xl border border-rose-500/30 text-xs focus:outline-none"
+              className="flex items-center gap-2.5 text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10 p-3 mb-4 rounded-xl border border-rose-200 dark:border-rose-500/30 text-xs focus:outline-none"
               role="alert"
               aria-live="assertive"
             >
-              <Icon icon="solar:danger-triangle-bold" className="text-rose-400 text-lg flex-shrink-0" />
+              <Icon icon="solar:danger-triangle-bold" className="text-rose-500 dark:text-rose-400 text-lg flex-shrink-0" />
               <p className="font-semibold">{generalError}</p>
             </div>
           )}

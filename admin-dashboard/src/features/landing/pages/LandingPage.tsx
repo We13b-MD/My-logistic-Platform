@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import homePageGif from "@/assets/homePagegif.gif";
+import heroLightModeImg from "@/assets/heroLightMode.jpg";
 
 import { LogistelLogo } from "@/components/LogistelLogo";
 import { TelegramCommunityWidget } from "@/components/TelegramCommunityWidget";
@@ -61,25 +62,23 @@ export function LandingPage() {
           <div className="absolute inset-0 bg-gradient-to-b from-[#080d1a]/30 via-[#080d1a]/40 to-[#080d1a]"></div>
         </div>
       ) : (
-        <div className="absolute top-0 left-0 w-full h-[640px] z-0 overflow-hidden pointer-events-none">
-          {/* Light Mode: Crisp, dark, clearly visible architectural grid + soft teal/sky glow */}
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, rgba(17, 94, 89, 0.34) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 94, 89, 0.34) 1px, transparent 1px)",
-              backgroundSize: "48px 48px",
-            }}
+        <div className="absolute top-0 left-0 w-full h-[680px] sm:h-[720px] z-0 overflow-hidden pointer-events-none">
+          {/* Light Mode: Clean custom high-key 3D logistics hero backdrop (no grid lines) */}
+          <img
+            src={heroLightModeImg}
+            alt="Logistel Daylight Fleet, Warehouses, and Live GPS Dispatch Network"
+            className="absolute inset-0 w-full h-full object-cover object-bottom opacity-95 mix-blend-multiply"
           />
+          {/* Strong center clarity halo so headline & subtitle stay razor-sharp over the illustration */}
           <div
             className="absolute inset-0"
             style={{
               backgroundImage:
-                "radial-gradient(circle at 50% 20%, rgba(20, 184, 166, 0.16) 0%, rgba(14, 165, 233, 0.08) 38%, rgba(248, 250, 252, 0) 72%)",
+                "radial-gradient(ellipse at 50% 38%, rgba(248, 250, 252, 0.9) 0%, rgba(248, 250, 252, 0.6) 40%, rgba(248, 250, 252, 0) 70%)",
             }}
           />
           {/* Smooth fade into bg-slate-50 at the bottom edge */}
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-slate-50"></div>
+          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent to-slate-50"></div>
         </div>
       )}
 
@@ -169,7 +168,7 @@ export function LandingPage() {
             Next-Gen Autonomous Freight Telematics & Route Dispatch
           </h1>
 
-          <p data-reveal data-reveal-delay="200" style={{ ["--reveal-delay" as any]: "200ms" }} className="text-sm md:text-base text-slate-600 dark:text-slate-400 max-w-2xl mb-10 leading-relaxed">
+          <p data-reveal data-reveal-delay="200" style={{ ["--reveal-delay" as any]: "200ms" }} className="text-sm md:text-base font-medium text-slate-800 dark:text-slate-300 max-w-2xl mb-10 leading-relaxed">
             Transform chaotic global supply chain data into a streamlined, executable interface. Achieve unprecedented technical precision, reduce operational bloat, and unlock massive cost-savings across your entire fleet ecosystem.
           </p>
 
@@ -177,21 +176,23 @@ export function LandingPage() {
           <div data-reveal data-reveal-delay="300" style={{ ["--reveal-delay" as any]: "300ms" }} className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
             <button
               onClick={() => navigate("/track")}
-              className="glass-panel border border-teal-500/50 bg-teal-500/10 dark:bg-teal-500/20 hover:bg-teal-500/20 dark:hover:bg-teal-500/30 text-teal-700 dark:text-teal-300 backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all shadow-xl shadow-teal-500/10 flex items-center justify-center gap-2 cursor-pointer active:scale-95 hover:border-teal-400"
+              className="glass-panel border border-teal-600/40 dark:border-teal-500/50 bg-white/85 dark:bg-teal-500/20 hover:bg-teal-50 dark:hover:bg-teal-500/30 text-slate-900 dark:text-white backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all shadow-xl shadow-teal-500/10 flex items-center justify-center gap-2 cursor-pointer active:scale-95 hover:border-teal-500"
             >
               <Icon icon="solar:map-point-wave-bold" className="text-teal-600 dark:text-teal-400 text-lg" />
               <span>Track a Shipment</span>
             </button>
             <button
               onClick={() => navigate("/onboard")}
-              className="glass-panel border border-teal-500/40 bg-teal-600/10 dark:bg-teal-500/15 hover:bg-teal-600/20 dark:hover:bg-teal-500/25 text-teal-800 dark:text-white backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all shadow-xl shadow-teal-500/10 flex items-center justify-center cursor-pointer active:scale-95 hover:border-teal-400"
+              className="glass-panel border border-teal-600/35 dark:border-teal-500/40 bg-white/85 dark:bg-teal-500/15 hover:bg-teal-50 dark:hover:bg-teal-500/25 text-slate-900 dark:text-white backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all shadow-xl shadow-teal-500/10 flex items-center justify-center gap-2 cursor-pointer active:scale-95 hover:border-teal-500"
             >
+              <Icon icon="solar:buildings-2-bold" className="text-teal-600 dark:text-teal-400 text-lg" />
               <span>Register Company</span>
             </button>
             <button
               onClick={() => navigate("/register")}
-              className="glass-panel border border-slate-300 dark:border-slate-700/80 bg-white/70 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-800 dark:text-white backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all cursor-pointer flex items-center justify-center active:scale-95 hover:border-slate-400 dark:hover:border-slate-500"
+              className="glass-panel border border-slate-300 dark:border-slate-700/80 bg-white/85 dark:bg-slate-900/60 hover:bg-teal-50 dark:hover:bg-slate-800/80 text-slate-900 dark:text-white backdrop-blur-xl px-8 py-4 rounded-xl text-sm font-bold transition-all shadow-xl shadow-slate-900/5 flex items-center justify-center gap-2 cursor-pointer active:scale-95 hover:border-teal-500 dark:hover:border-slate-500"
             >
+              <Icon icon="solar:delivery-bold" className="text-teal-600 dark:text-teal-400 text-lg" />
               <span>Join as Driver</span>
             </button>
           </div>
